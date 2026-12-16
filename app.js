@@ -1,0 +1,630 @@
+(function () {
+'use strict';
+
+/* ---------- Ce que contient chaque onglet ---------- */
+const STATUTS = {
+  demarches: ['À faire', 'En cours', 'En attente', 'Fait'],
+  rendezvous: ['À prendre', 'À confirmer', 'Confirmé', 'Fait', 'Annulé'],
+  questions: ['Ouverte', 'Tranchée', 'Reportée'],
+  brouillons: ['Idée', 'Brouillon', 'À tester', 'Validé', 'Abandonné'],
+  fiabilite: ['Sûr', 'Estimation', 'À vérifier', 'À mettre à jour']
+};
+const TEINTE = {
+  'À faire': 'gris', 'En cours': 'bleu', 'En attente': 'orange', 'Fait': 'vert',
+  'À prendre': 'gris', 'À confirmer': 'orange', 'Confirmé': 'bleu', 'Annulé': 'rouge',
+  'Ouverte': 'orange', 'Tranchée': 'vert', 'Reportée': 'gris',
+  'Idée': 'gris', 'Brouillon': 'jaune', 'À tester': 'bleu', 'Validé': 'vert', 'Abandonné': 'rouge',
+  'Sûr': 'vert', 'Estimation': 'jaune', 'À vérifier': 'orange', 'À mettre à jour': 'rouge'
+};
+// t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »)
+const ONGLETS = {
+  demarches: {
+    nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'etape', statut: 'statut',
+    aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Remarque ou lien ».',
+    champs: [
+      ['nom', 'Démarche', 'long'], ['qui', 'Qui', 'choix'], ['statut', 'Statut', 'statut'],
+      ['pourLe', 'Pour le', 'date'], ['etape', 'Étape', 'choix'], ['remarque', 'Remarque ou lien', 'long']]
+  },
+  rendezvous: {
+    nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
+    aide: 'L’appli n’envoie pas de rappel : notez aussi le rendez-vous dans l’agenda de votre téléphone.',
+    champs: [
+      ['nom', 'Avec qui', 'texte'], ['objet', 'Objet', 'long'], ['qui', 'Qui y va', 'choix'],
+      ['statut', 'Statut', 'statut'], ['date', 'Date', 'date'], ['heure', 'Heure', 'heure'],
+      ['lieu', 'Lieu ou lien', 'texte'], ['retenu', 'Ce qu’on a retenu', 'long'], ['suite', 'Suite à donner', 'long']]
+  },
+  questions: {
+    nom: 'Questions', titre: 'Questions à trancher', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
+    aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
+    champs: [
+      ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
+      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['theme', 'Thème', 'choix'],
+      ['contexte', 'Ce qu’on sait déjà', 'long']]
+  },
+  bibliotheque: {
+    nom: 'Bibliothèque', ajout: 'Ajouter à la bibliothèque', un: 'Élément', groupe: 'type', statut: 'fiabilite',
+    aide: 'Les chiffres, les règles et les sites utiles, pour ne pas les chercher deux fois.',
+    champs: [
+      ['nom', 'Nom', 'long'], ['type', 'Type', 'choix'], ['info', 'Ce qu’il faut savoir', 'long'],
+      ['lien', 'Lien', 'texte'], ['fiabilite', 'Fiabilité', 'statut']]
+  },
+  brouillons: {
+    nom: 'Brouillons', ajout: 'Ajouter un outil', un: 'Outil', statut: 'statut',
+    aide: 'Les outils à l’essai. Une fois validés à trois, notez-les dans la bibliothèque.',
+    champs: [
+      ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
+      ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
+      ['remarques', 'Vos remarques', 'long']]
+  }
+};
+const ORDRE = ['accueil', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
+const NOMS = { accueil: 'Accueil', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
+const TYPES = ['Document', 'Chiffre clé', 'Règle', 'Site utile', 'Contact', 'Outil validé'];
+const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
+
+/* ---------- Petits outils ---------- */
+const B = window.BASE;
+const $ = (s, r) => (r || document).querySelector(s);
+const racine = $('#racine'), fiche = $('#fiche'), avis = $('#avis');
+const ech = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const avecLiens = v => ech(v).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g,
+  u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 42)}</a>`)
+  .replace(/\n/g, '<br>');
+const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const deux = n => String(n).padStart(2, '0');
+const jourISO = d => `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`;
+const aujourdhui = () => jourISO(new Date());
+const dateFr = (iso, long) => {
+  if (!/^\d{4}-\d\d-\d\d$/.test(iso || '')) return '';
+  const [a, m, j] = iso.split('-').map(Number), o = { day: 'numeric', month: long ? 'long' : 'short' };
+  if (long) o.weekday = 'long';
+  if (a !== new Date().getFullYear()) o.year = 'numeric';
+  return new Date(a, m - 1, j).toLocaleDateString('fr-FR', o);
+};
+const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1).replace('.0', '').replace('.', ',') + ' Mo';
+const pluriel = (n, un, pl) => n + ' ' + (n > 1 ? pl : un);
+const retenir = (k, v) => { try { if (v === undefined) return localStorage.getItem('suivi_' + k); localStorage.setItem('suivi_' + k, v); } catch (e) { return null; } };
+
+let minuteur;
+function dire(texte, action, f) {
+  clearTimeout(minuteur);
+  avis.innerHTML = `<span>${ech(texte)}</span>` + (action ? `<button type="button">${ech(action)}</button>` : '');
+  avis.className = 'la';
+  if (action) $('button', avis).onclick = () => { avis.className = ''; f(); };
+  minuteur = setTimeout(() => { avis.className = ''; }, action ? 9000 : 4000);
+}
+const ERREURS = {
+  'auth/invalid-credential': 'Adresse ou mot de passe incorrect.',
+  'auth/wrong-password': 'Adresse ou mot de passe incorrect.',
+  'auth/user-not-found': 'Adresse ou mot de passe incorrect.',
+  'auth/invalid-email': 'Cette adresse mail n’est pas valide.',
+  'auth/email-already-in-use': 'Un compte existe déjà avec cette adresse. Choisissez « Se connecter ».',
+  'auth/weak-password': 'Mot de passe trop court : 8 caractères au minimum.',
+  'auth/too-many-requests': 'Trop d’essais. Attendez quelques minutes, puis recommencez.',
+  'auth/network-request-failed': 'Pas de connexion internet. Vérifiez le réseau, puis recommencez.',
+  'auth/operation-not-allowed': 'La connexion par mail n’est pas activée dans Firebase (Authentication > Sign-in method).',
+  'permission-denied': 'Accès refusé. Vérifiez que vous êtes toujours dans l’équipe.',
+  'resource-exhausted': 'La limite gratuite du jour est atteinte. Réessayez demain.',
+  'unavailable': 'Impossible de joindre les données. Vérifiez la connexion internet.'
+};
+const messageErreur = e => ERREURS[e && e.code] || (e && e.message) || 'Une erreur est survenue.';
+// Hors ligne, Firebase garde la modification et l'envoie au retour du réseau, tant que l'appli reste ouverte.
+function enregistre(promesse, ok) {
+  if (!navigator.onLine) {
+    dire('Pas de réseau. Gardez l’appli ouverte : l’envoi se fera au retour de la connexion.');
+    promesse.catch(e => dire(messageErreur(e)));
+    return;
+  }
+  promesse.then(() => { if (ok) dire(ok); }, e => dire(messageErreur(e)));
+}
+
+/* ---------- État ---------- */
+const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null };
+COLLS.forEach(c => { etat.donnees[c] = []; });
+const D = c => etat.donnees[c];
+const reglages = () => D('reglages').find(r => r.id === 'app') || {};
+const monNom = () => (etat.moi && etat.moi.nom) || etat.qui.mail;
+const signature = () => ({ majPar: monNom(), majLe: Date.now() });
+const prenoms = () => D('membres').map(m => m.nom).filter(Boolean);
+
+function options(coll, champ) {
+  let base = [];
+  if (champ === 'qui') base = prenoms().concat(['Tous', 'À décider']);
+  if (champ === 'etape') base = reglages().etapes || [];
+  if (champ === 'echeance') base = reglages().echeances || [];
+  if (champ === 'theme') base = reglages().themes || [];
+  if (champ === 'type') base = TYPES;
+  const vus = D(coll).map(x => x[champ]).filter(Boolean);
+  return [...new Set(base.concat(vus))];
+}
+const listeStatuts = (coll, champ) => champ === 'fiabilite' ? STATUTS.fiabilite : STATUTS[coll];
+const enRetard = d => d.pourLe && d.pourLe < aujourdhui() && d.statut !== 'Fait';
+
+/* ---------- Connexion ---------- */
+function cadreEntree(contenu) {
+  arreter();
+  racine.innerHTML = `<main class="entree"><h1>Suivi du projet</h1><div class="entree-corps">${contenu}</div></main>`;
+}
+function ecranConnexion(mode) {
+  const creer = mode === 'creer', oubli = mode === 'oubli';
+  cadreEntree(`
+    <h2>${creer ? 'Créer mon compte' : oubli ? 'Mot de passe oublié' : 'Se connecter'}</h2>
+    ${creer ? '<p>Utilisez l’adresse mail sur laquelle vous avez été invité.</p>' : ''}
+    <form id="fEntree">
+      <label>Adresse mail<input name="mail" type="email" autocomplete="email" required></label>
+      ${oubli ? '' : `<label>Mot de passe<input name="mdp" type="password" minlength="${creer ? 8 : 1}" autocomplete="${creer ? 'new-password' : 'current-password'}" required></label>`}
+      ${creer ? '<p class="petit">8 caractères au minimum.</p>' : ''}
+      <p class="erreur" role="alert"></p>
+      <button class="plein">${creer ? 'Créer mon compte' : oubli ? 'Recevoir le lien par mail' : 'Se connecter'}</button>
+    </form>
+    <p class="choix">
+      ${creer || oubli ? '<button type="button" class="lien" data-mode="">J’ai déjà un compte</button>'
+        : '<button type="button" class="lien" data-mode="creer">Créer mon compte</button><button type="button" class="lien" data-mode="oubli">Mot de passe oublié</button>'}
+    </p>`);
+  racine.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => ecranConnexion(b.dataset.mode); });
+  $('#fEntree').onsubmit = async ev => {
+    ev.preventDefault();
+    const f = ev.target, bouton = $('button', f), err = $('.erreur', f), m = f.mail.value.trim();
+    err.textContent = ''; bouton.disabled = true;
+    try {
+      if (oubli) { await B.motDePasseOublie(m); ecranConnexion(); dire('Si un compte existe, le mail est parti. Regardez aussi dans les indésirables.'); }
+      else if (creer) await B.inscription(m, f.mdp.value);
+      else await B.connexion(m, f.mdp.value);
+    } catch (e) { err.textContent = messageErreur(e); bouton.disabled = false; }
+  };
+}
+function ecranConfirmation() {
+  cadreEntree(`
+    <h2>Confirmez votre adresse</h2>
+    <p>Un mail est parti à <b>${ech(etat.qui.mail)}</b>. Ouvrez le lien qu’il contient, puis revenez ici. Regardez aussi dans les indésirables.</p>
+    <p class="erreur" role="alert"></p>
+    <button class="plein" id="ok">C’est fait, continuer</button>
+    <p class="choix"><button class="lien" id="encore">Renvoyer le mail</button><button class="lien" id="sortir">Changer de compte</button></p>`);
+  $('#ok').onclick = async () => {
+    try {
+      if (await B.verifierConfirmation()) { etat.qui.confirme = true; entrer(); }
+      else $('.erreur').textContent = 'L’adresse n’est pas encore confirmée. Ouvrez le lien reçu par mail, puis réessayez.';
+    } catch (e) { $('.erreur').textContent = messageErreur(e); }
+  };
+  $('#encore').onclick = () => B.renvoyerConfirmation().then(() => dire('Mail renvoyé.'), e => dire(messageErreur(e)));
+  $('#sortir').onclick = () => B.deconnexion();
+}
+function ecranPasInvite() {
+  cadreEntree(`
+    <h2>Pas encore d’invitation</h2>
+    <p>Votre compte <b>${ech(etat.qui.mail)}</b> est créé, mais cette adresse n’est pas dans l’équipe. Demandez au créateur du suivi de l’ajouter, puis réessayez.</p>
+    <button class="plein" id="ok">Réessayer</button>
+    <p class="choix"><button class="lien" id="sortir">Changer de compte</button></p>`);
+  $('#ok').onclick = entrer; $('#sortir').onclick = () => B.deconnexion();
+}
+async function entrer() {
+  racine.innerHTML = '<p class="attente">Ouverture…</p>';
+  try {
+    etat.moi = await B.monAcces();
+    if (!etat.moi) return ecranPasInvite();
+    demarrer();
+  } catch (e) {
+    cadreEntree(`<h2>Connexion impossible</h2><p>${ech(messageErreur(e))}</p><button class="plein" id="ok">Réessayer</button>
+      <p class="choix"><button class="lien" id="sortir">Changer de compte</button></p>`);
+    $('#ok').onclick = entrer; $('#sortir').onclick = () => B.deconnexion();
+  }
+}
+function arreter() {
+  etat.arrets.forEach(f => f()); etat.arrets = [];
+  COLLS.forEach(c => { etat.donnees[c] = []; }); etat.charge = {};
+  if (fiche.open) fiche.close();
+}
+function demarrer() {
+  arreter();
+  const voulu = location.hash.slice(1);
+  etat.onglet = ORDRE.includes(voulu) || voulu === 'equipe' ? voulu : 'accueil';
+  cadre();
+  etat.arrets = COLLS.map(c => B.ecoute(c, liste => {
+    etat.donnees[c] = liste.sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
+    etat.charge[c] = true;
+    if (c === 'membres') {
+      const m = liste.find(x => x.id === etat.qui.mail);
+      if (m) etat.moi = m;
+    }
+    actualiser(c);
+  }, e => {
+    if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
+  }));
+}
+
+/* ---------- Cadre et navigation ---------- */
+function cadre() {
+  racine.innerHTML = `
+    ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
+    <header>
+      <div class="tete"><h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
+      <nav aria-label="Onglets">${ORDRE.map(o => `<a href="#${o}" data-o="${o}">${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</a>`).join('')}</nav>
+    </header>
+    <p id="horsligne" hidden>Pas de connexion internet. Vous voyez les dernières données reçues.</p>
+    <main id="page"></main>`;
+  $('#compte').onclick = () => { location.hash = 'equipe'; };
+  reseau(); page();
+}
+const reseau = () => { const h = $('#horsligne'); if (h) h.hidden = navigator.onLine; };
+addEventListener('online', reseau); addEventListener('offline', reseau);
+addEventListener('hashchange', () => {
+  if (!$('#page')) return;
+  const o = location.hash.slice(1);
+  if (o === etat.onglet || !(ORDRE.includes(o) || o === 'equipe')) return;
+  etat.onglet = o; page(); scrollTo(0, 0);
+});
+function page() {
+  const o = etat.onglet;
+  document.querySelectorAll('nav a').forEach(a => {
+    const ici = a.dataset.o === o;
+    if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
+    else a.removeAttribute('aria-current');
+  });
+  $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
+  if (o === 'accueil') pageAccueil();
+  else if (o === 'fichiers') pageFichiers();
+  else if (o === 'equipe') pageEquipe();
+  else pageListe(o);
+}
+// Des données viennent d'arriver : on ne redessine que ce qui en dépend.
+function actualiser(c) {
+  if (!$('#page')) return;
+  const o = etat.onglet;
+  if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
+  if (o === 'accueil') pageAccueil();
+  else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); }
+  else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
+  else if (o === 'equipe' && (c === 'membres')) pageEquipe();
+}
+
+/* ---------- Accueil ---------- */
+function pageAccueil() {
+  const p = $('#page'), dem = D('demarches'), j = aujourdhui();
+  if (!etat.charge.demarches || !etat.charge.membres) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const faites = dem.filter(d => d.statut === 'Fait').length, retards = dem.filter(enRetard).length;
+  const rdv = D('rendezvous').filter(r => r.date >= j && !['Fait', 'Annulé'].includes(r.statut))
+    .sort((a, b) => (a.date + (a.heure || '')).localeCompare(b.date + (b.heure || '')))[0];
+  const aPrendre = D('rendezvous').filter(r => r.statut === 'À prendre').length;
+  const ouvertes = D('questions').filter(q => q.statut === 'Ouverte'), ech1 = (reglages().echeances || [])[0];
+  const proches = ouvertes.filter(q => q.echeance === ech1).length;
+  const bro = D('brouillons').filter(b => ['Idée', 'Brouillon', 'À tester'].includes(b.statut)).length;
+  const etapes = options('demarches', 'etape');
+  const vide = !dem.length && !D('questions').length && !D('bibliotheque').length;
+  const miennes = dem.filter(d => d.statut !== 'Fait' && d.qui === monNom())
+    .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
+  const gens = options('demarches', 'qui').filter(q => dem.some(d => d.qui === q) || prenoms().includes(q));
+
+  p.innerHTML = `
+    ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour que les autres sachent qui a noté quoi<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
+    ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
+      <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
+    <section class="piste" aria-label="Avancement par étape">
+      <div class="piste-tete"><h2>${faites} sur ${dem.length}</h2><p>démarches faites${retards ? `, <b>${retards} en retard</b>` : ', aucune en retard'}</p></div>
+      ${etapes.map(e => {
+        const l = dem.filter(d => d.etape === e), f = l.filter(d => d.statut === 'Fait').length;
+        if (!l.length) return '';
+        return `<div class="couloir" style="--fait:${f / l.length}"><span class="couloir-nom">${ech(e)}</span><span class="couloir-nb">${f} sur ${l.length}</span><i></i></div>`;
+      }).join('')}
+    </section>
+    <section class="reperes">
+      <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
+      <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
+      <a href="#brouillons"><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></a>
+    </section>
+    <section><h2>Mes démarches</h2>
+      ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
+        : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
+    <section><h2>Par personne</h2>
+      <table><thead><tr><th>Qui</th><th>Pas finies</th><th>En cours</th><th>En retard</th></tr></thead><tbody>
+      ${gens.map(q => { const l = dem.filter(d => d.qui === q && d.statut !== 'Fait'), r = l.filter(enRetard).length;
+        return `<tr><th><button class="lien" data-qui="${ech(q)}">${ech(q)}</button></th><td>${l.length}</td><td>${l.filter(d => d.statut === 'En cours').length}</td><td${r ? ' class="alerte"' : ''}>${r}</td></tr>`; }).join('')}
+      </tbody></table></section>`}`;
+  const fn = $('#fNom'); if (fn) fn.onsubmit = ev => { ev.preventDefault(); enregistre(B.modifie('membres', etat.qui.mail, { nom: fn.nom.value.trim() }), 'Prénom enregistré.'); };
+  const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
+  const t = $('#toutes'); if (t) t.onclick = () => allerQui(monNom());
+  p.querySelectorAll('[data-qui]').forEach(b => { b.onclick = () => allerQui(b.dataset.qui); });
+  brancherLignes(p, 'demarches');
+}
+function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
+
+/* ---------- Listes ---------- */
+function pageListe(o) {
+  const c = ONGLETS[o];
+  $('#page').innerHTML = `
+    <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
+    <p class="aide">${c.aide}</p>
+    <div class="filtres" id="filtres"></div><div id="lignes"></div>`;
+  $('#ajouter').onclick = () => ouvrir(o, null);
+  $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>`;
+  const f = etat.filtres[o] = etat.filtres[o] || {};
+  $('#cherche').value = f.texte || '';
+  $('#cherche').oninput = ev => { f.texte = ev.target.value; lignes(o); };
+  $('#fQui').onchange = ev => { f.qui = ev.target.value; lignes(o); };
+  $('#fStatut').onchange = ev => { f.statut = ev.target.value; lignes(o); };
+  filtresListe(o); lignes(o);
+}
+function filtresListe(o) {
+  const c = ONGLETS[o], f = etat.filtres[o] = etat.filtres[o] || {}, q = $('#fQui'), s = $('#fStatut');
+  if (!q || document.activeElement === q || document.activeElement === s) return;
+  const aQui = c.champs.some(x => x[0] === 'qui');
+  q.hidden = !aQui;
+  const opt = (l, v, tout) => `<option value="">${tout}</option>` + l.map(x => `<option${x === v ? ' selected' : ''}>${ech(x)}</option>`).join('');
+  if (aQui) q.innerHTML = opt(options(o, 'qui'), f.qui, 'Tout le monde');
+  const st = listeStatuts(o, c.statut);
+  s.innerHTML = opt(o === 'demarches' ? ['Pas finies'].concat(st) : st, f.statut, o === 'bibliotheque' ? 'Toute fiabilité' : 'Tous les statuts');
+}
+const pastille = v => v ? `<span class="pastille ${TEINTE[v] || 'gris'}">${ech(v)}</span>` : '';
+function ligneDemarche(d, court) {
+  const fait = d.statut === 'Fait';
+  return `<li class="ligne avec-coche${fait ? ' faite' : ''}">
+    <button class="coche" data-coche="${ech(d.id)}" aria-pressed="${fait}" aria-label="${fait ? 'Remettre à faire' : 'Marquer comme fait'} : ${ech(d.nom)}"></button>
+    <button class="corps" data-ouvre="${ech(d.id)}"><b>${ech(d.nom)}</b>
+      <span class="infos">${court ? '' : `<span class="qui">${ech(d.qui || 'À décider')}</span>`}${pastille(d.statut)}${d.pourLe ? `<span class="${enRetard(d) ? 'alerte' : ''}">${enRetard(d) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(d.pourLe)}</span>` : ''}</span></button>
+    ${d.remarque && !court ? `<p class="note">${avecLiens(d.remarque)}</p>` : ''}</li>`;
+}
+function ligne(o, x) {
+  if (o === 'demarches') return ligneDemarche(x);
+  const bouton = (titre, infos) => `<button class="corps" data-ouvre="${ech(x.id)}"><b>${ech(titre)}</b><span class="infos">${infos}</span></button>`;
+  const note = (t, v) => v ? `<p class="note">${t ? `<span class="note-t">${t}</span> ` : ''}${avecLiens(v)}</p>` : '';
+  const qui = x.qui ? `<span class="qui">${ech(x.qui)}</span>` : '';
+  if (o === 'rendezvous') return `<li class="ligne${['Fait', 'Annulé'].includes(x.statut) ? ' passe' : ''}">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${x.date ? ech(dateFr(x.date, true)) + (x.heure ? ' à ' + ech(x.heure.replace(':', ' h ')) : '') : 'Date à fixer'}</span>`)}
+    ${note('', x.objet)}${note('Lieu :', x.lieu)}${note('Retenu :', x.retenu)}${note('Suite :', x.suite)}</li>`;
+  if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>`)}
+    ${x.decision ? `<p class="decision"><span class="note-t">Décision :</span> ${avecLiens(x.decision)}</p>` : x.statut === 'Tranchée' ? '<p class="note alerte">La décision n’est pas écrite.</p>' : ''}${note('', x.contexte)}</li>`;
+  if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajoutePar ? ' par ' + ech(x.ajoutePar) : ''}${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>`)}
+    ${note('', x.info)}${note('', x.lien)}</li>`;
+  return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
+}
+function lignes(o) {
+  const z = $('#lignes'), c = ONGLETS[o], f = etat.filtres[o] || {};
+  if (!z) return;
+  if (!etat.charge[o]) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const mots = sansAccent(f.texte).split(/\s+/).filter(Boolean);
+  let l = D(o).filter(x => (!f.qui || x.qui === f.qui)
+    && (!f.statut || (f.statut === 'Pas finies' ? x.statut !== 'Fait' : x[c.statut] === f.statut))
+    && mots.every(m => sansAccent(c.champs.map(k => x[k[0]]).join(' ')).includes(m)));
+  if (o === 'rendezvous') l = l.slice().sort((a, b) => {
+    const fini = r => ['Fait', 'Annulé'].includes(r.statut) ? 1 : 0;
+    return fini(a) - fini(b) || (a.date || '9999').localeCompare(b.date || '9999') || (a.heure || '').localeCompare(b.heure || '');
+  });
+  if (!l.length) {
+    z.innerHTML = D(o).length ? '<p class="vide">Rien ne correspond à ces filtres. <button class="lien" id="raz">Tout afficher</button></p>'
+      : `<p class="vide">Rien ici pour le moment. Utilisez le bouton « ${c.ajout} ».</p>`;
+    if ($('#raz')) $('#raz').onclick = () => { etat.filtres[o] = {}; pageListe(o); };
+    return;
+  }
+  if (c.groupe) {
+    const noms = options(o, c.groupe).concat(['']);
+    z.innerHTML = noms.map(g => {
+      const m = l.filter(x => (x[c.groupe] || '') === g);
+      return m.length ? `<section class="groupe"><h3>${ech(g || 'Sans classement')} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x)).join('')}</ul></section>` : '';
+    }).join('');
+  } else z.innerHTML = `<ul class="lignes">${l.map(x => ligne(o, x)).join('')}</ul>`;
+  brancherLignes(z, o);
+}
+function brancherLignes(z, o) {
+  z.querySelectorAll('[data-ouvre]').forEach(b => { b.onclick = () => ouvrir(o, D(o).find(x => x.id === b.dataset.ouvre)); });
+  z.querySelectorAll('[data-coche]').forEach(b => {
+    b.onclick = () => {
+      const d = D('demarches').find(x => x.id === b.dataset.coche), avant = d.statut, apres = avant === 'Fait' ? 'À faire' : 'Fait';
+      const change = s => enregistre(B.modifie('demarches', d.id, Object.assign({ statut: s }, signature())));
+      change(apres);
+      if (navigator.onLine) dire(apres === 'Fait' ? 'Marquée « Fait ».' : 'Remise à faire.', 'Annuler', () => change(avant));
+    };
+  });
+}
+
+/* ---------- Fiche : ajouter, modifier ---------- */
+function ouvrir(o, x) {
+  const c = ONGLETS[o], neuf = !x;
+  x = x || { statut: o === 'bibliotheque' ? undefined : STATUTS[o][0], qui: c.champs.some(k => k[0] === 'qui') ? monNom() : undefined };
+  const champ = ([k, nom, t]) => {
+    const v = x[k] || '';
+    if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : 3}"${k === 'nom' ? ' required' : ''}>${ech(v)}</textarea></label>`;
+    if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
+    if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
+    if (t === 'heure') return `<label>${nom}<input type="time" name="${k}" value="${ech(v)}"></label>`;
+    const l = t === 'statut' ? listeStatuts(o, k) : options(o, k);
+    if (v && !l.includes(v)) l.push(v);
+    return `<label>${nom}<select name="${k}">${t === 'choix' || k === 'fiabilite' ? '<option value="">Non précisé</option>' : ''}${l.map(i => `<option${i === v ? ' selected' : ''}>${ech(i)}</option>`).join('')}${t === 'choix' ? '<option value="__autre">Autre…</option>' : ''}</select></label>
+      ${t === 'choix' ? `<label class="autre" hidden>${nom} : préciser<input name="${k}__autre"></label>` : ''}`;
+  };
+  fiche.innerHTML = `<form method="dialog" id="fFiche">
+    <div class="fiche-tete"><h2>${neuf ? c.ajout : c.un}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps">${c.champs.map(champ).join('')}
+      ${x.majPar ? `<p class="petit">Modifié par ${ech(x.majPar)} le ${new Date(x.majLe).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</p>` : ''}</div>
+    <div class="fiche-pied">${neuf ? '<span></span>' : '<button type="button" class="lien danger" id="supprimer">Supprimer</button>'}<button class="plein">${neuf ? 'Ajouter' : 'Enregistrer'}</button></div></form>`;
+  const f = $('#fFiche');
+  f.querySelectorAll('select').forEach(s => {
+    s.onchange = () => { const a = f.elements[s.name + '__autre']; if (a) { a.parentNode.hidden = s.value !== '__autre'; if (s.value === '__autre') a.focus(); } };
+  });
+  const lire = () => Object.fromEntries(c.champs.map(([k]) => {
+    let v = f.elements[k].value;
+    if (v === '__autre') v = f.elements[k + '__autre'].value;
+    return [k, v.trim()];
+  }));
+  const depart = JSON.stringify(lire());
+  const fermer = () => { if (JSON.stringify(lire()) === depart || confirm('Fermer sans enregistrer vos changements ?')) fiche.close(); };
+  $('#fermer').onclick = fermer;
+  fiche.oncancel = ev => { ev.preventDefault(); fermer(); };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const v = lire();
+    if (!v.nom) { f.elements.nom.focus(); return; }
+    if (neuf) {
+      const plus = { ordre: Date.now() };
+      if (o === 'bibliotheque') Object.assign(plus, { ajoutePar: monNom(), ajouteLe: aujourdhui() });
+      enregistre(B.ecris(o, B.nouvelId(o), Object.assign(v, plus, signature())), 'Ajouté.');
+      etat.filtres[o] = {}; if (etat.onglet === o) pageListe(o);
+    } else {
+      // Seuls les champs changés partent : si deux personnes modifient la même fiche, rien ne s'écrase pour rien.
+      const avant = JSON.parse(depart), ch = {};
+      Object.keys(v).forEach(k => { if (v[k] !== avant[k]) ch[k] = v[k]; });
+      if (Object.keys(ch).length) enregistre(B.modifie(o, x.id, Object.assign(ch, signature())), 'Enregistré.');
+    }
+    fiche.close();
+  };
+  const sup = $('#supprimer');
+  if (sup) sup.onclick = () => {
+    const copie = Object.assign({}, x); delete copie.id;
+    fiche.close();
+    enregistre(B.supprime(o, x.id));
+    if (navigator.onLine) dire('Supprimé.', 'Annuler', () => enregistre(B.ecris(o, x.id, copie), 'Remis en place.'));
+  };
+  fiche.showModal();
+  if (neuf) f.elements.nom.focus(); else fiche.querySelector('.fiche-corps').scrollTop = 0;
+}
+
+/* ---------- Fichiers ---------- */
+function pageFichiers() {
+  $('#page').innerHTML = `
+    <div class="titre"><h2>Fichiers</h2></div>
+    <label class="depot" id="depot"><input type="file" id="choix" multiple>
+      <b>Choisir des fichiers</b><span>ou les glisser ici depuis un ordinateur. ${taille(B.tailleMax)} maximum par fichier.</span></label>
+    <div id="envoi" role="status"></div><div id="listeF"></div>`;
+  const z = $('#depot');
+  $('#choix').onchange = ev => { envoyer([...ev.target.files]); ev.target.value = ''; };
+  ['dragenter', 'dragover'].forEach(n => z.addEventListener(n, ev => { ev.preventDefault(); z.classList.add('dessus'); }));
+  ['dragleave', 'drop'].forEach(n => z.addEventListener(n, ev => { ev.preventDefault(); z.classList.remove('dessus'); }));
+  z.addEventListener('drop', ev => envoyer([...ev.dataTransfer.files]));
+  dessinerEnvoi(); listeFichiers();
+}
+// Un fichier lâché à côté de la zone ne doit pas remplacer la page.
+['dragover', 'drop'].forEach(n => addEventListener(n, ev => ev.preventDefault()));
+function dessinerEnvoi() {
+  const z = $('#envoi'); if (!z) return;
+  z.innerHTML = etat.envoi ? `<p>Envoi de ${ech(etat.envoi.nom)}</p><progress max="1" value="${etat.envoi.part}"></progress>` : '';
+}
+async function envoyer(liste) {
+  if (etat.envoi) return dire('Un envoi est déjà en cours. Attendez qu’il se termine.');
+  if (!navigator.onLine) return dire('Pas de connexion internet : l’envoi est impossible pour le moment.');
+  let ok = 0; const rates = [];
+  for (const f of liste) {
+    if (f.size > B.tailleMax) { rates.push(`${f.name} dépasse ${taille(B.tailleMax)} : déposez-le sur Google Drive et collez son lien dans la bibliothèque.`); continue; }
+    if (!f.size) { rates.push(`${f.name} est vide, ou c’est un dossier.`); continue; }
+    etat.envoi = { nom: f.name, part: 0 }; dessinerEnvoi();
+    try {
+      await B.envoieFichier(f, { nom: f.name, type: f.type, taille: f.size, note: '', par: monNom(), le: Date.now(), ordre: -Date.now() },
+        p => { etat.envoi.part = p; dessinerEnvoi(); });
+      ok++;
+    } catch (e) { rates.push(`${f.name} : ${messageErreur(e)}`); }
+  }
+  etat.envoi = null; dessinerEnvoi();
+  if (rates.length) { const z = $('#envoi'); if (z) z.innerHTML = rates.map(r => `<p class="alerte">${ech(r)}</p>`).join(''); else dire(rates[0]); }
+  if (ok) dire(ok > 1 ? ok + ' fichiers envoyés.' : 'Fichier envoyé.');
+}
+function listeFichiers() {
+  const z = $('#listeF'); if (!z) return;
+  if (!etat.charge.fichiers) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const l = D('fichiers');
+  z.innerHTML = l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
+      <span class="infos"><span>${taille(f.taille)}</span><span>Envoyé par ${ech(f.par)} le ${new Date(f.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></span></button>
+      ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
+      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
+      <p class="petit">${taille(l.reduce((s, f) => s + f.taille, 0))} utilisés sur 1 Go gratuit.</p>`
+    : '<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>';
+  const trouve = id => l.find(f => f.id === id);
+  z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => prendre(trouve(b.dataset.prendre)); });
+  z.querySelectorAll('[data-note]').forEach(b => { b.onclick = () => {
+    const f = trouve(b.dataset.note), n = prompt('À quoi sert ce fichier ?', f.note || '');
+    if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim() }), 'Note enregistrée.');
+  }; });
+  z.querySelectorAll('[data-oter]').forEach(b => { b.onclick = () => {
+    const f = trouve(b.dataset.oter);
+    if (confirm(`Supprimer « ${f.nom} » pour toute l’équipe ? On ne pourra pas le récupérer.`)) enregistre(B.supprimeFichier(f), 'Fichier supprimé.');
+  }; });
+}
+async function prendre(f) {
+  dire('Téléchargement…');
+  try {
+    const blob = await B.lisFichier(f, () => {});
+    remettre(blob, f.nom);
+  } catch (e) { dire(messageErreur(e)); }
+}
+// Sur iPhone, le téléchargement direct marche mal dans une appli posée sur l'écran d'accueil : on passe par « Partager ».
+function remettre(blob, nom) {
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iphone && navigator.canShare) {
+    const f = new File([blob], nom, { type: blob.type });
+    if (navigator.canShare({ files: [f] })) return dire('Le fichier est prêt.', 'Ouvrir ou enregistrer', () => navigator.share({ files: [f] }).catch(() => {}));
+  }
+  const a = document.createElement('a'), u = URL.createObjectURL(blob);
+  a.href = u; a.download = nom; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+  dire('Fichier téléchargé.');
+}
+
+/* ---------- Équipe et compte ---------- */
+const adresseAppli = () => location.href.split('#')[0].split('?')[0];
+function pageEquipe() {
+  const chef = etat.moi.role === 'createur', l = D('membres');
+  $('#page').innerHTML = `
+    <div class="titre"><h2>Équipe</h2></div>
+    <ul class="lignes">${l.map(m => `<li class="ligne"><div class="corps"><b>${ech(m.nom || 'Prénom à ajouter')}</b><span class="infos"><span>${ech(m.id)}</span><span>${m.role === 'createur' ? 'Créateur' : 'Éditeur'}</span></span></div>
+      ${chef && m.role !== 'createur' ? `<p class="actions"><button class="lien" data-message="${ech(m.id)}">Envoyer l’invitation</button><button class="lien danger" data-retirer="${ech(m.id)}">Retirer de l’équipe</button></p>` : ''}</li>`).join('')}</ul>
+    ${chef ? `<section><h2>Inviter quelqu’un</h2>
+      <form id="fInvite"><label>Prénom<input name="nom" required maxlength="30"></label><label>Adresse mail<input name="mail" type="email" required></label>
+      <button class="plein">Inviter comme éditeur</button></form>
+      <p class="petit">Un éditeur peut tout lire, ajouter, modifier et supprimer. Il crée son compte avec cette adresse mail.</p></section>` : ''}
+    <section><h2>Copie de secours</h2>
+      <p>Téléchargez de temps en temps une copie de tous les onglets. Les fichiers envoyés ne sont pas dedans.</p>
+      <p class="actions"><button class="lien" id="copie">Télécharger la copie</button>${chef ? '<label class="lien">Importer une copie<input type="file" id="import" accept=".json,application/json" hidden></label>' : ''}</p></section>
+    <section><h2>Mon compte</h2><p>Connecté avec ${ech(etat.qui.mail)}.</p><p class="actions"><button class="lien" id="sortir">Me déconnecter</button></p></section>`;
+  $('#copie').onclick = sauvegarder;
+  $('#sortir').onclick = () => { history.replaceState(null, '', location.pathname); B.deconnexion(); };
+  const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
+  const f = $('#fInvite');
+  if (f) f.onsubmit = ev => {
+    ev.preventDefault();
+    const m = f.mail.value.trim().toLowerCase(), nom = f.nom.value.trim();
+    if (l.some(x => x.id === m)) return dire('Cette adresse est déjà dans l’équipe.');
+    enregistre(B.ecris('membres', m, { nom, role: 'editeur', le: Date.now() }).then(() => invitation(m, nom)));
+  };
+  document.querySelectorAll('[data-message]').forEach(b => { b.onclick = () => invitation(b.dataset.message, (l.find(x => x.id === b.dataset.message) || {}).nom); });
+  document.querySelectorAll('[data-retirer]').forEach(b => { b.onclick = () => {
+    if (confirm(`Retirer ${b.dataset.retirer} de l’équipe ? Cette personne ne verra plus rien. Ce qu’elle a noté reste.`)) enregistre(B.supprime('membres', b.dataset.retirer), 'Personne retirée.');
+  }; });
+}
+function invitation(m, nom) {
+  const texte = `Bonjour ${nom || ''},\n\nVoici l'appli où on suit notre projet à trois : ${adresseAppli()}\n\nPour entrer :\n1. Ouvre le lien et choisis « Créer mon compte », avec cette adresse mail : ${m}\n2. Ouvre le mail de confirmation que tu reçois (regarde aussi dans les indésirables).\n3. Reviens sur l'appli et appuie sur « C'est fait, continuer ».\n\n${monNom()}`.replace('Bonjour ,', 'Bonjour,').replace(' à trois', '');
+  fiche.innerHTML = `<form method="dialog"><div class="fiche-tete"><h2>${ech(nom || m)} a maintenant accès</h2><button class="lien">Fermer</button></div>
+    <div class="fiche-corps"><p>Envoyez-lui ce message pour lui donner le lien :</p><textarea id="texte" rows="12" readonly>${ech(texte)}</textarea></div>
+    <div class="fiche-pied"><button type="button" class="lien" id="copier">Copier le texte</button><a class="bouton plein" href="mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent('Notre appli de suivi du projet')}&body=${encodeURIComponent(texte)}">Ouvrir dans mes mails</a></div></form>`;
+  fiche.oncancel = null;
+  $('#copier').onclick = () => navigator.clipboard.writeText(texte).then(() => dire('Texte copié.'), () => { $('#texte').select(); dire('Sélectionnez le texte pour le copier.'); });
+  fiche.showModal();
+}
+
+/* ---------- Copie de secours ---------- */
+const A_COPIER = Object.keys(ONGLETS).concat(['reglages']);
+function sauvegarder() {
+  const onglets = {};
+  A_COPIER.forEach(c => { onglets[c] = D(c); });
+  remettre(new Blob([JSON.stringify({ appli: 'suivi-projet', version: 1, le: new Date().toISOString(), onglets }, null, 1)], { type: 'application/json' }), `suivi-projet-${aujourdhui()}.json`);
+}
+async function importer(f) {
+  if (!f) return;
+  try {
+    let j; try { j = JSON.parse(await f.text()); } catch (e) { throw new Error('Ce fichier n’est pas une copie du suivi.'); }
+    if (j.appli !== 'suivi-projet' || !j.onglets) throw new Error('Ce fichier n’est pas une copie du suivi.');
+    const l = [];
+    A_COPIER.forEach(c => (j.onglets[c] || []).forEach(x => { const d = Object.assign({}, x); delete d.id; l.push({ coll: c, id: x.id, donnees: d }); }));
+    if (D('demarches').length && !confirm('Les lignes de la copie vont remplacer les mêmes lignes de l’appli. Les lignes ajoutées depuis restent. Continuer ?')) return;
+    dire('Import en cours…');
+    await B.ecrisTout(l);
+    dire(`Import terminé : ${l.filter(x => x.coll !== 'reglages').length} lignes.`);
+  } catch (e) { dire(messageErreur(e)); }
+}
+
+/* ---------- Départ ---------- */
+if (!B) {
+  cadreEntree('<h2>L’appli n’est pas encore reliée</h2><p>Il reste à créer le projet Firebase et à remplir le fichier config.js. Les étapes sont dans le fichier README du dépôt.</p>');
+} else {
+  B.surConnexion(u => {
+    etat.qui = u;
+    if (!u) return ecranConnexion();
+    if (!u.confirme) return ecranConfirmation();
+    entrer();
+  });
+}
+})();

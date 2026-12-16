@@ -1,0 +1,5 @@
+donnees-suivi*.json
+suivi-projet-*.json
+apercu*.html
+node_modules/
+__pycache__/

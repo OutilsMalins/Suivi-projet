@@ -1,0 +1,35 @@
+# Suivi du projet
+
+Appli web de suivi à plusieurs : démarches, rendez-vous, questions à trancher, bibliothèque, brouillons, fichiers.
+La page est hébergée par GitHub Pages. Les comptes, les données et les fichiers sont dans Firebase (offre gratuite Spark).
+
+**Ce dépôt est public : n'y mettre ni données du projet, ni adresse mail, ni copie de secours.**
+
+## Mise en route
+
+1. Firebase (https://console.firebase.google.com) : créer un projet réservé à cette appli.
+2. Databases & Storage > Firestore : créer la base, région en Europe, mode **production**.
+3. Security > Authentication > Sign-in method : activer **E-mail/Mot de passe**.
+4. Paramètres du projet > Vos applications > Web : ajouter une appli, puis recopier `firebaseConfig` dans `config.js`.
+5. Firestore > Règles : coller `firestore.rules`, remplacer l'adresse d'exemple par celle du créateur (en minuscules), publier.
+6. GitHub : Settings > Pages > Deploy from a branch > `main`, dossier `/ (root)`.
+7. Ouvrir l'appli, créer le compte du créateur, confirmer l'adresse, importer `donnees-suivi.json`, inviter l'équipe (bouton rond en haut à droite).
+
+## Fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `index.html`, `app.css`, `app.js` | l'appli |
+| `base.js` | lien avec Firebase |
+| `config.js` | identité du projet Firebase (pas secrète) |
+| `firestore.rules` | qui a le droit de lire et d'écrire (à publier dans la console) |
+| `lib/` | bibliothèque Firebase 13.5.1 |
+| `outils/` | aperçu en un seul fichier, sans compte |
+| `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |
+
+## Limites
+
+- Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
+- Pas de rappel ni de notification.
+- L'appli n'envoie pas l'invitation elle-même : elle prépare le message.
+- Les règles d'accès ont été vérifiées pour leur écriture, pas encore sur un vrai projet Firebase.

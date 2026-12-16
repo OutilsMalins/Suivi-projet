@@ -1,0 +1,43 @@
+rules_version = '2';
+// Qui peut voir et modifier le suivi.
+// À coller dans la console Firebase : Firestore Database > Règles > Publier.
+// AVANT DE PUBLIER : remplacer l'adresse ci-dessous par celle du créateur de l'appli, en minuscules.
+// Ne pas écrire la vraie adresse dans ce fichier : le dépôt GitHub est public.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function adresseDuCreateur() { return 'adresse-du-createur@exemple.fr'; }
+
+    // Connecté, avec une adresse mail confirmée.
+    function connecte() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function monMail() { return request.auth.token.email.lower(); }
+    function createur() { return connecte() && monMail() == adresseDuCreateur(); }
+    function invite() {
+      return connecte() && exists(/databases/$(database)/documents/membres/$(monMail()));
+    }
+    function equipe() { return createur() || invite(); }
+
+    // La liste des personnes : toute l'équipe la lit, seul le créateur la change.
+    match /membres/{mail} {
+      allow get: if connecte() && (monMail() == mail || equipe());
+      allow list: if equipe();
+      allow write: if createur();
+    }
+
+    // Les onglets : toute l'équipe lit, ajoute, modifie et supprime.
+    match /demarches/{id}    { allow read, write: if equipe(); }
+    match /rendezvous/{id}   { allow read, write: if equipe(); }
+    match /questions/{id}    { allow read, write: if equipe(); }
+    match /bibliotheque/{id} { allow read, write: if equipe(); }
+    match /brouillons/{id}   { allow read, write: if equipe(); }
+    match /reglages/{id}     { allow read, write: if equipe(); }
+    match /fichiers/{id} {
+      allow read, write: if equipe();
+      match /morceaux/{n} { allow read, write: if equipe(); }
+    }
+
+    // Tout le reste est interdit (c'est le réglage par défaut de Firestore).
+  }
+}
