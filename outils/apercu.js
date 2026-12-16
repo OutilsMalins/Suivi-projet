@@ -28,7 +28,8 @@
     ecrisTout: l => apres(() => { l.forEach(x => { coll(x.coll)[x.id] = copie(x.donnees); }); new Set(l.map(x => x.coll)).forEach(previens); }),
     modifieTout: l => apres(() => { l.forEach(x => { Object.assign(coll(x.coll)[x.id], copie(x.champs)); }); new Set(l.map(x => x.coll)).forEach(previens); }),
     envoieFichier: (f, fiche, avance) => apres(() => { const id = 'f' + Date.now() + Math.random(); fichiers[id] = f; avance(1); coll('fichiers')[id] = Object.assign({}, fiche, { morceaux: 1 }); previens('fichiers'); }),
-    lisFichier: f => apres(() => fichiers[f.id]),
+    remplaceFichier: (f, g, champs, avance) => apres(() => { const s = 'f' + Date.now() + Math.random(); fichiers[s] = g; avance(1); Object.assign(coll('fichiers')[f.id], copie(champs), { source: s, morceaux: 1 }); previens('fichiers'); }),
+    lisFichier: f => apres(() => fichiers[f.source || f.id]),
     supprimeFichier: f => apres(() => { delete coll('fichiers')[f.id]; previens('fichiers'); })
   };
 })();
