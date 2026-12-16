@@ -22,8 +22,7 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 | `index.html`, `app.css`, `app.js` | l'appli |
 | `base.js` | lien avec Firebase |
 | `config.js` | identité du projet Firebase (pas secrète) |
-| `firestore.rules` | qui a le droit de lire et d'écrire |
-| `.github/workflows/regles-firebase.yml`, `outils/publier_regles.py` | publient `firestore.rules` dans Firebase quand il change sur `main` (secrets `CLE_FIREBASE` et `ADRESSE_CREATEUR`) |
+| `firestore.rules` | qui a le droit de lire et d'écrire (à publier dans la console) |
 | `lib/` | bibliothèque Firebase 13.5.1 |
 | `outils/` | aperçu en un seul fichier, sans compte |
 | `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |
