@@ -585,7 +585,6 @@ function ouvrir(o, x) {
 const reunions = () => D('reglages').filter(r => r.genre === 'reunion').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.ordre || 0) - (a.ordre || 0));
 const GENRES = { demarches: 'Démarche', questions: 'Question à trancher', rendezvous: 'Rendez-vous', bibliotheque: 'Info ou lien', '': 'Ne pas créer de fiche' };
 const VERBES = ('acheter aller ameliorer analyser appeler apporter attendre avancer calculer chercher chiffrer choisir comparer completer comprendre confirmer constituer construire contacter continuer convenir corriger creer decider definir demander demarcher deposer determiner developper discuter donner echanger ecrire elaborer envoyer essayer estimer etablir etudier evaluer expliquer faire finaliser finir fixer identifier imprimer informer inscrire installer interroger inviter lancer lire lister mettre modifier montrer negocier noter obtenir organiser ouvrir parler partager payer planifier poser preciser prendre preparer presenter prevenir prevoir programmer proposer publier rappeler rassembler recevoir rechercher recontacter recuperer rediger reflechir regarder regler relancer relire remplir rencontrer renseigner repondre reprendre reserver reunir revenir revoir se signer simplifier solliciter soumettre suivre tester transmettre travailler trier trouver utiliser valider verifier visiter voir').split(' ');
-const ACTIONS = 'doit|doivent|devra|devront|va|vont|s\'occupe|s\'occupent|se charge|se chargent|prepare|preparent|verifie|verifient|contacte|contactent|appelle|appellent|cherche|cherchent|envoie|envoient|fait|font|fera|feront|demande|demandent|regarde|regardent|relance|relancent|redige|redigent|ecrit|ecrivent|propose|proposent|organise|organisent|cree|creent|presente|presentent|compare|comparent|se renseigne|se renseignent|prend|prennent|finit|termine|complete|completent|chiffre|teste|testent|reserve|invite|rappelle|note|precise|calcule';
 const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
 const SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 // Comme sansAccent, mais chaque caractère garde sa place : on peut couper le texte d'origine aux mêmes endroits.
@@ -617,82 +616,97 @@ function heureDans(p) {
   const r = /\b([01]?\d|2[0-3]) ?(?:h|:) ?([0-5]\d)?\b/.exec(p);
   return r && !(/^\d+:$/.test(r[0].trim())) ? deux(Number(r[1])) + ':' + (r[2] || '00') : '';
 }
-const TITRES = [
-  [/^(a faire|demarches?|taches?|actions?|prochaines etapes)$/, 'demarches'], [/^(questions?|questions? a trancher|a trancher|a decider)$/, 'questions'],
-  [/^(rdv|rendez-vous|rdv a prendre|rendez-vous a prendre)$/, 'rendezvous'], [/^(infos?|informations?|liens?|infos? et liens?|chiffres?)$/, 'bibliotheque'],
-  [/^(decisions?|decide|on a decide|notes?|resume|presents?|ordre du jour|points? abordes?)$/, '']];
-function phrases(resume) {
-  const l = []; let section = null;
-  String(resume).split(/\n/).forEach(brut => {
-    let t = brut.replace(/^[\s\-–—•*·>]+/, '').replace(/^\d{1,2}[.)]\s+/, '').trim();
-    if (!t) return;
-    const deb = /^([^:]{2,32}?)\s*:\s*(.*)$/.exec(t);
-    if (deb) {
-      const g = TITRES.find(x => x[0].test(plat(deb[1].trim())));
-      if (g) { if (!deb[2]) { section = g[1]; return; } l.push({ texte: majuscule(deb[2]), impose: g[1] }); return; }
-    }
-    const seul = TITRES.find(x => x[0].test(plat(t)));
-    if (seul) { section = seul[1]; return; }
-    t.replace(/([^\s.]{3,}[.!?…]|\d[.!?]|[)»"] ?[.!?])\s+(?=[A-ZÀ-Ý«])/g, '$1\n').split('\n').forEach(x => { if (x.trim()) l.push({ texte: x.trim(), impose: section }); });
-  });
-  return l;
-}
-function quiDans(texte, p) {
+/* Le compte rendu a 4 parties, comme celui écrit à la main :
+   1. synthèse des échanges  2. qui fait quoi  3. questions encore ouvertes  4. prochain rendez-vous.
+   Chaque partie dit à l'appli quel genre de fiche proposer : ce sont des règles simples, la personne vérifie toujours. */
+const lignesDe = t => String(t || '').split(/\n/).map(x => x.replace(/^[\s\-–—•*·>]+/, '').replace(/^\d{1,2}[.)]\s+/, '').trim()).filter(Boolean);
+const phrasesDe = l => l.replace(/([^\s.]{3,}[.!?…]|\d[.!?]|[)»"] ?[.!?])\s+(?=[A-ZÀ-Ý«])/g, '$1\n').split('\n').map(x => x.trim()).filter(Boolean);
+const PAS_VERBES = 'premier premiere dernier derniere notre votre entre autre contre centre cadre offre ordre nombre membre titre lettre chiffre quatre maitre propre libre livre super dossier papier quartier chantier metier atelier calendrier courrier fichier hier cher fier leur'.split(' ');
+const estVerbe = m => { m = String(m || '').replace(/^(s'|se |l')/, ''); return VERBES.includes(m) || (/^[a-z]{3,}(er|ir|re)$/.test(m) && !PAS_VERBES.includes(m)); };
+const MODAUX = 'peut|peuvent|pourra|pourront|pourrait|pourraient|doit|doivent|devra|devront|va|vont|se charge de|se chargent de|s\'occupe de|s\'occupent de';
+const QUESTION = /\?\s*$|\b(restent?|reste) a (preciser|decider|trancher|definir|voir|confirmer|choisir|fixer)\b|\bpas encore (decide|tranche|choisi|fixe|confirme)|\bon hesite\b|\bon ne sait pas\b/;
+const ENTETES = /^(qui|quoi|qui fait quoi|ce que chacun prepare|ce que ca nous (apportera|apporte)|preparation (du|de la) .*|synthese des echanges|sujet|ce qui ressort de notre echange|questions?( encore)? ouvertes?|(objectif du )?prochain rendez-vous)$/;
+function equipe() {
   const noms = gensConnus().map(n => ({ n, p: plat(n) })).sort((a, b) => b.p.length - a.p.length);
-  const echap = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), un = noms.map(x => echap(x.p)).join('|');
-  const vrai = s => (noms.find(x => x.p === s) || {}).n;
-  if (un) {
-    let r = new RegExp(`^(${un})(?:(?:,| et) (${un}))?(?: et (${un}))?(?= |:|,|$)\\s*[:,]?\\s*`).exec(p);
-    if (r) return { qui: [r[1], r[2], r[3]].filter(Boolean).map(vrai).join(' et '), debut: r[0].length, deuxPoints: /:/.test(r[0]) };
-    r = new RegExp(`^il (?:faut|faudra|faudrait) qu(?:e |')(${un})(?: et (${un}))?\\b`).exec(p);
-    if (r) return { qui: [r[1], r[2]].filter(Boolean).map(vrai).join(' et '), debut: 0, obligation: true };
-    r = new RegExp(`(?:\\(|par |→ ?|- )(${un})(?: et (${un}))?\\)?\\.?$`).exec(p);
-    if (r) return { qui: [r[1], r[2]].filter(Boolean).map(vrai).join(' et '), debut: 0, coupe: r.index };
-  }
-  return /^(on|nous|tous|chacun|tout le monde)\b/.test(p) ? { qui: 'Tous', debut: 0 } : { qui: 'À décider', debut: 0 };
+  const echap = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), un = noms.map(x => echap(x.p)).join('|') || '(?!)';
+  return { groupe: `(?:${un})(?:(?:, | et )(?:${un}))*`, qui: s => s.split(/, | et /).map(x => (noms.find(y => y.p === x) || {}).n || x).join(' et ') };
 }
-// Range une phrase : { genre, nom, qui, date, heure, objet, lien }. Ce sont des règles simples, pas une intelligence artificielle : la personne vérifie toujours.
-function trierPhrase({ texte, impose }, reunion) {
-  const p = plat(texte), q = quiDans(texte, p), d = dateDans(p, reunion), lien = (/https?:\/\/[^\s<]+[^\s<.,;:!?)]/.exec(texte) || [''])[0];
-  const corps = p.slice(q.debut), premier = (/^[a-z'-]+/.exec(corps) || [''])[0];
-  const infinitif = VERBES.includes(premier.replace(/^(s'|l')/, ''));
-  const action = new RegExp(`^(?:${ACTIONS})\\b`).test(corps), devoir = /^(il faut(?! ?-)|il faudra|il faudrait|on doit|on devra|nous devons|penser a|ne pas oublier (?:de|d')|reste a)\b/.test(p);
-  const prendre = /\b(prendre|prend|prennent|fixer|caler|prevoir|organiser|planifier|demander|obtenir|reprendre)\b/.test(p);
-  let genre = '';
-  if (impose !== null && impose !== undefined) genre = impose;
-  else if (/\?\s*$/.test(p)) genre = 'questions';
-  else if ((/\b(rdv|rendez-vous)\b/.test(p) && (d || prendre)) || (/\b(on|nous)( se| nous)? (revoit|voit|retrouve|reunit|revoyons|retrouvons|reunissons)\b/.test(p) && d) || (/\bprochaine? (reunion|rencontre|visio|rendez-vous|rdv)\b/.test(p))) genre = 'rendezvous';
-  else if (/\b(reste a (trancher|decider|definir|choisir|savoir)|a (trancher|decider|definir)\b|pas encore (decide|tranche|fixe|choisi)|on hesite|on ne sait pas|a voir si)/.test(p)) genre = 'questions';
-  else if (infinitif || devoir || (q.debut && (action || q.deuxPoints)) || (q.qui !== 'À décider' && q.qui !== 'Tous' && (q.coupe !== undefined || q.obligation)) || (q.qui === 'Tous' && action)) genre = 'demarches';
-  else if (lien) genre = 'bibliotheque';
-
-  let nom = (q.coupe !== undefined && genre === 'demarches' ? texte.slice(0, q.coupe) : texte).trim();
-  let objet = '';
-  if (genre === 'demarches') {
-    // « Alix doit appeler la CCI avant le 10 janvier » devient « Appeler la CCI », Alix, 10 janvier.
-    let debut = q.deuxPoints || infinitif ? q.debut : 0;
-    const r = new RegExp('^(?:doit|doivent|devra|devront|va|vont) (?=(?:s\'|se )?([a-z]+))').exec(corps);
-    if (r && q.debut && VERBES.includes(r[1])) debut = q.debut + r[0].length;
-    const f = /^(?:il faut|il faudra|il faudrait|on doit|on devra|nous devons|penser a|ne pas oublier de|reste a) (?=([a-z]+))/.exec(p);
-    if (f && VERBES.includes(f[1])) debut = f[0].length;
-    const finDate = d && d.iso && /^[\s.!)]*$/.test(p.slice(d.fin)) ? /[\s,(]*(?:avant|pour|d'ici|au plus tard|jusqu'au?)?\s*(?:le |au |la )?$/.exec(p.slice(0, d.debut)) : null;
-    if (debut || finDate) nom = texte.slice(debut, finDate ? Math.max(debut + 3, finDate.index) : nom.length);
-    nom = majuscule(nom.trim()).replace(/[.\s]+$/, '');
-  } else if (genre === 'rendezvous') {
-    objet = texte;
-    const r = /\bavec (.+)$/.exec(p);
-    if (r) {
-      const fin = /( pour | afin | le \d| le (?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)| (?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) | avant | a \d| d'ici | dans | en (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)|[,;.(])/.exec(r[1] + ' ');
-      const a = r.index + 5; nom = majuscule(texte.slice(a, fin ? a + fin.index : texte.length).replace(/^(?:la |le |les |l['’])/i, '').trim());
-    } else if (/\b(on|nous|reunion)\b/.test(p)) nom = 'L’équipe';
-  } else if (genre === 'bibliotheque' && lien) nom = majuscule(texte.replace(lien, '').replace(/[\s:(]+\)?[\s.]*$/, '').trim()) || lien;
-  return { genre, nom: nom || texte, texte, objet, lien, qui: q.qui, date: (d && d.iso) || '', heure: genre === 'rendezvous' ? heureDans(p) : '' };
+// Un nom de démarche court ; la phrase entière va dans « Remarque ».
+function court(nom) {
+  let n = nom.replace(/^(\S+) (aussi|egalement|également) /i, '$1 ').replace(/[.\s]+$/, '');
+  const c = /,? (par exemple|notamment|si possible|afin de|pour recueillir|pour voir|en fonction)\b|, sur une |, si /i.exec(n);
+  if (c && c.index > 25) n = n.slice(0, c.index);
+  else if (n.length > 90) { const v = n.indexOf(', ', 30); if (v > 0) n = n.slice(0, v); }
+  return majuscule(n.replace(/(,| et| ou)\s*$/, '').trim());
+}
+// « Basile peut préciser le coût », « Préparer un questionnaire », « Si…, préparer la trame » : une tâche, et pour qui.
+function tache(s, eq, courant, modaleSeule) {
+  const p = plat(s); let d = 0;
+  const si = /^si [^,]{3,90}, /.exec(p); if (si) d = si[0].length;
+  const intro = /^(?:a partir d[e']|des que|apres|ensuite|puis|enfin|d'ici)[^,]{0,50}, /.exec(p.slice(d)); if (intro) d += intro[0].length;
+  let qui = courant;
+  const m = new RegExp(`^(${eq.groupe}|chacun|chacune|tout le monde|on|nous|ils|elles|il|elle) (?:${MODAUX})(?: aussi| egalement| ensuite)? `).exec(p.slice(d));
+  if (m) {
+    const sujet = m[1];
+    if (['il', 'elle', 'ils', 'elles'].includes(sujet)) { if (modaleSeule) return null; }
+    else qui = ['chacun', 'chacune', 'tout le monde', 'on', 'nous'].includes(sujet) ? 'Tous' : eq.qui(sujet);
+    d += m[0].length;
+  } else if (modaleSeule) return null;
+  const v = /^(?:se |s')?([a-z]+)/.exec(p.slice(d));
+  if (!v || !estVerbe(v[1])) return null;
+  // « Envoyer le devis avant le 10 mars » : la date va dans « Pour le », pas dans le nom.
+  let corps = s.slice(d);
+  const dt = dateDans(plat(corps), aujourdhui());
+  if (dt && /^[\s.!)]*$/.test(plat(corps).slice(dt.fin))) {
+    const prep = /[\s,(]*(?:avant|pour|d'ici|au plus tard|jusqu'au?)?\s*(?:le |au |la )?$/.exec(plat(corps).slice(0, dt.debut));
+    corps = corps.slice(0, Math.max(3, prep.index));
+  }
+  const nom = court(corps);
+  return { genre: 'demarches', nom, qui: qui || 'À décider', texte: s, plus: corps.replace(/[.\s]+$/, '').length > nom.length + 3 ? s : '' };
+}
+const synthese = r => r.synthese !== undefined ? r.synthese : (r.resume || '');
+function propositions(r) {
+  const eq = equipe(), l = [], dateDe = s => (dateDans(plat(s), r.date) || {}).iso || '';
+  const rdvTexte = String(r.objectif || '');
+  const rdvDate = r.rdvDate || dateDe(rdvTexte), aConfirmer = !!r.rdvAConfirmer || /\ba confirmer\b/.test(plat(rdvTexte));
+  // 1. Synthèse : seulement ce qui reste à trancher, et ce que quelqu'un « peut » ou « doit » faire.
+  lignesDe(synthese(r)).forEach(x => phrasesDe(x).forEach(s => {
+    if (QUESTION.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s });
+    else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s) })); }
+  }));
+  // 2. Qui fait quoi : un prénom seul sur sa ligne (ou « Alix : … ») vaut pour les lignes qui suivent.
+  let courant = '';
+  lignesDe(r.quiFait).forEach(x => {
+    if (ENTETES.test(plat(x).replace(/[\s:]+$/, ''))) return;
+    const n = new RegExp(`^(${eq.groupe})((?: a confirmer)?(?: ensemble)?)\\s*(:\\s*|$)`).exec(plat(x));
+    if (n) { courant = eq.qui(n[1]); x = x.slice(n[0].length).trim(); if (!x) return; }
+    phrasesDe(x).forEach(s => {
+      const t = tache(s, eq, courant, false);
+      l.push(t ? Object.assign(t, { date: dateDe(s) || rdvDate }) : { genre: '', nom: s, qui: courant || 'À décider', texte: s, date: '' });
+    });
+  });
+  // 3. Questions encore ouvertes : une par ligne.
+  lignesDe(r.questions).forEach(x => {
+    const n = new RegExp(`^(${eq.groupe})\\s*:\\s*`).exec(plat(x));
+    l.push({ genre: 'questions', nom: majuscule(n ? x.slice(n[0].length) : x), qui: n ? eq.qui(n[1]) : 'À décider', texte: x });
+  });
+  // 4. Prochain rendez-vous, et ce que l'objectif demande à quelqu'un.
+  if (rdvDate || rdvTexte.trim()) {
+    l.push({ genre: 'rendezvous', nom: 'L’équipe', qui: 'Tous', date: rdvDate, heure: r.rdvHeure || heureDans(plat(rdvTexte)), objet: rdvTexte.trim(), aConfirmer,
+      texte: 'Prochain rendez-vous' + (rdvDate ? ' le ' + dateFr(rdvDate, true) : '') + (aConfirmer ? ', à confirmer' : '') });
+    if (aConfirmer && rdvDate) l.push({ genre: 'demarches', nom: 'Confirmer la date du prochain rendez-vous', qui: 'Tous', date: rdvDate, texte: 'Confirmer la date du ' + rdvDate });
+  }
+  lignesDe(rdvTexte).forEach(x => phrasesDe(x).forEach(s => {
+    if (QUESTION.test(plat(s)) && !/\ba confirmer\b/.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s });
+    else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s) })); }
+  }));
+  return l;
 }
 
 function pageReunions() {
   $('#page').innerHTML = `
     <div class="titre"><h2>Réunions</h2><button class="plein" id="ajouter">Ajouter une réunion</button></div>
-    <p class="aide">Écrivez le résumé, une idée par ligne. L’appli propose ensuite les démarches, les questions et les rendez-vous. Vous vérifiez avant de les ajouter.</p>
+    <p class="aide">Pendant la réunion, remplissez les 4 parties : synthèse, qui fait quoi, questions, prochain rendez-vous. L’appli propose ensuite les fiches. Vous vérifiez avant de les ajouter.</p>
     <div id="listeR"></div>`;
   $('#ajouter').onclick = () => ouvrirReunion(null);
   listeReunions();
@@ -704,43 +718,58 @@ function listeReunions() {
   z.innerHTML = l.length ? `<ul class="lignes">${l.map(r => {
     const faites = (r.crees || []).map(c => Object.assign({ fiche: D(c.o).find(x => x.id === c.id) }, c)).filter(c => c.fiche);
     return `<li class="ligne"><button class="corps" data-reunion="${ech(r.id)}"><b>${ech(r.nom)}</b><span class="infos"><span>${ech(dateFr(r.date, true))}</span>${r.presents ? `<span>Présents : ${ech(r.presents)}</span>` : ''}</span></button>
-      <p class="note resume">${avecLiens(r.resume)}</p>
+      ${synthese(r) ? `<p class="note resume">${avecLiens(synthese(r))}</p>` : ''}
       ${faites.length ? `<details><summary>${pluriel(faites.length, 'fiche créée', 'fiches créées')}</summary><ul>${faites.map(c => `<li><button class="lien" data-va="${c.o}" data-id="${ech(c.id)}">${ech(c.fiche.nom)}</button> <span class="petit">${GENRES[c.o]}</span></li>`).join('')}</ul></details>` : ''}
-      <p class="actions"><button class="lien" data-trier="${ech(r.id)}">${faites.length ? 'Chercher d’autres fiches à créer' : 'Créer les fiches'}</button></p></li>`;
+      <p class="actions"><button class="lien" data-trier="${ech(r.id)}">${faites.length ? 'Chercher d’autres fiches à créer' : 'Créer les fiches'}</button><button class="lien" data-imprimer="${ech(r.id)}">Imprimer ou enregistrer en PDF</button></p></li>`;
   }).join('')}</ul>` : '<p class="vide">Aucune réunion pour le moment. Utilisez le bouton « Ajouter une réunion ».</p>';
   const trouve = id => l.find(r => r.id === id);
   z.querySelectorAll('[data-reunion]').forEach(b => { b.onclick = () => ouvrirReunion(trouve(b.dataset.reunion)); });
   z.querySelectorAll('[data-trier]').forEach(b => { b.onclick = () => ouvrirTri(trouve(b.dataset.trier)); });
+  z.querySelectorAll('[data-imprimer]').forEach(b => { b.onclick = () => imprimerReunion(trouve(b.dataset.imprimer)); });
   z.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { const x = D(b.dataset.va).find(y => y.id === b.dataset.id); if (x) ouvrir(b.dataset.va, x); }; });
 }
+const CHAMPS_REUNION = ['nom', 'date', 'presents', 'synthese', 'quiFait', 'questions', 'rdvDate', 'rdvHeure', 'rdvAConfirmer', 'objectif'];
 function ouvrirReunion(r) {
   const neuf = !r, cle = 'reunion_' + etat.qui.mail;
   let garde = {}; if (neuf) { try { garde = JSON.parse(retenir(cle)) || {}; } catch (e) { garde = {}; } }
-  const v = r || { nom: garde.nom || '', date: garde.date || aujourdhui(), presents: garde.presents || '', resume: garde.resume || '' };
+  const v = Object.assign({ nom: '', date: aujourdhui(), presents: '', synthese: '', quiFait: '', questions: '', rdvDate: '', rdvHeure: '', rdvAConfirmer: false, objectif: '' }, neuf ? garde : r);
+  v.synthese = synthese(v);
+  const exemple = gensConnus()[0] || 'Alix';
+  const zone = (k, rows, aide, ph) => `<label>${aide}<textarea name="${k}" rows="${rows}" placeholder="${ech(ph)}">${ech(v[k])}</textarea></label>`;
   fiche.innerHTML = `<form method="dialog" id="fReunion">
     <div class="fiche-tete"><h2>${neuf ? 'Ajouter une réunion' : 'Réunion'}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps">
       <label>Sujet<input name="nom" required value="${ech(v.nom)}" placeholder="Réunion de préparation"></label>
       <label>Date<input type="date" name="date" required value="${ech(v.date)}"></label>
       <label>Qui était là<input name="presents" value="${ech(v.presents)}"></label>
-      <label>Résumé<textarea name="resume" rows="11" required placeholder="${ech(gensConnus()[0] || 'Alix')} doit appeler la CCI avant le 10 janvier&#10;Prendre rendez-vous avec un comptable&#10;Combien de personnes par créneau ?">${ech(v.resume)}</textarea></label>
-      <p class="petit">Une idée par ligne. Écrivez qui fait quoi et pour quand, et finissez les questions par « ? ».</p></div>
+      <h3 class="partie">1. Synthèse des échanges</h3>
+      ${zone('synthese', 6, 'Ce qui s’est dit', 'Ce qui ressort de la réunion…')}
+      <p class="petit">Aucune fiche n’est créée à partir de cette partie, sauf ce qui reste à préciser ou à trancher.</p>
+      <h3 class="partie">2. Qui fait quoi</h3>
+      ${zone('quiFait', 8, 'Le prénom seul sur une ligne, puis ses tâches en dessous', `${exemple}\nAppeler la mairie\nPréparer le budget`)}
+      <p class="petit">Vous pouvez aussi coller le tableau d’un compte rendu. Chaque tâche devient une démarche au nom de la personne.</p>
+      <h3 class="partie">3. Questions encore ouvertes</h3>
+      ${zone('questions', 4, 'Une question par ligne', 'Combien de personnes par créneau')}
+      <h3 class="partie">4. Prochain rendez-vous</h3>
+      <div class="tri-deux"><label>Date<input type="date" name="rdvDate" value="${ech(v.rdvDate)}"></label><label>Heure<input type="time" name="rdvHeure" value="${ech(v.rdvHeure)}"></label></div>
+      <label class="case"><input type="checkbox" name="rdvAConfirmer"${v.rdvAConfirmer ? ' checked' : ''}> Date à confirmer</label>
+      ${zone('objectif', 4, 'Objectif du prochain rendez-vous', 'Construire ensemble une première offre…')}</div>
     <div class="fiche-pied">${neuf ? '<span></span>' : '<button type="button" class="lien danger" id="supprimer">Supprimer</button>'}<span class="fiche-choix"><button class="lien" value="garder">Enregistrer seulement</button><button class="plein" value="trier">Enregistrer et créer les fiches</button></span></div></form>`;
-  const f = $('#fReunion'), lire = () => Object.fromEntries(['nom', 'date', 'presents', 'resume'].map(k => [k, f.elements[k].value.trim()]));
+  const f = $('#fReunion'), lire = () => Object.fromEntries(CHAMPS_REUNION.map(k => [k, k === 'rdvAConfirmer' ? f.elements[k].checked : f.elements[k].value.trim()]));
   const depart = JSON.stringify(lire());
-  // Un long résumé ne doit pas se perdre si le téléphone ferme l'appli : il est gardé sur l'appareil jusqu'à l'enregistrement.
-  if (neuf) f.oninput = () => retenir(cle, JSON.stringify(lire()));
+  // Un long compte rendu ne doit pas se perdre si le téléphone ferme l'appli : il est gardé sur l'appareil jusqu'à l'enregistrement.
+  if (neuf) f.oninput = f.onchange = () => retenir(cle, JSON.stringify(lire()));
   const fermer = () => { if (neuf || JSON.stringify(lire()) === depart || confirm('Fermer sans enregistrer vos changements ?')) fiche.close(); };
   $('#fermer').onclick = fermer;
   fiche.oncancel = ev => { ev.preventDefault(); fermer(); };
   f.onsubmit = ev => {
     ev.preventDefault();
     const n = lire(), trier = ev.submitter && ev.submitter.value === 'trier';
-    if (!n.nom || !n.resume) { f.elements[n.nom ? 'resume' : 'nom'].focus(); return; }
+    if (!n.nom) { f.elements.nom.focus(); return; }
     const id = neuf ? 'reunion-' + B.nouvelId('reglages') : r.id;
-    const complet = Object.assign({ genre: 'reunion', ordre: Date.now(), crees: [] }, r || {}, n, signature()); delete complet.id;
+    const complet = Object.assign({ genre: 'reunion', ordre: Date.now(), crees: [] }, r || {}, n, signature()); delete complet.id; delete complet.resume;
     if (neuf) { enregistre(B.ecris('reglages', id, complet), trier ? '' : 'Réunion enregistrée.'); retenir(cle, ''); }
-    else if (JSON.stringify(n) !== depart) enregistre(B.modifie('reglages', id, Object.assign({}, n, signature())), trier ? '' : 'Enregistré.');
+    else if (JSON.stringify(n) !== depart) enregistre(B.ecris('reglages', id, complet), trier ? '' : 'Enregistré.');
     fiche.close();
     if (trier) ouvrirTri(Object.assign({}, complet, { id }));
   };
@@ -754,20 +783,19 @@ function ouvrirReunion(r) {
 }
 function ouvrirTri(r) {
   const deja = new Set((r.crees || []).filter(c => D(c.o).some(x => x.id === c.id)).map(c => plat(c.texte)));
-  const props = phrases(r.resume).filter(x => !deja.has(plat(x.texte))).map(x => {
-    const t = trierPhrase(x, r.date);
-    t.existe = !!t.genre && D(t.genre).some(y => plat(y.nom) === plat(t.nom) && (t.genre !== 'rendezvous' || y.statut !== 'Fait'));
+  const props = propositions(r).filter(x => !deja.has(plat(x.texte))).map(t => {
+    t.existe = !!t.genre && D(t.genre).some(y => plat(y.nom) === plat(t.nom) && (t.genre !== 'rendezvous' || (y.date === t.date && y.statut !== 'Fait')));
     if (t.existe) t.genre = '';
     return t;
   });
-  if (!props.length) return dire('Toutes les lignes de ce résumé ont déjà leur fiche.');
+  if (!props.length) return dire(r.crees && r.crees.length ? 'Tout ce compte rendu a déjà ses fiches.' : 'Rien à proposer : remplissez « Qui fait quoi », les questions ou le prochain rendez-vous.');
   const gens = [...new Set(gensConnus().concat(['Tous', 'À décider'], props.map(t => t.qui)))];
   const bloc = (t, i) => `<fieldset class="tri${t.genre ? '' : ' tri-non'}" data-i="${i}">
       <p class="tri-texte">${ech(t.texte)}</p>${t.existe ? '<p class="petit">Une fiche avec ce nom existe déjà.</p>' : ''}
       <label>Ranger dans<select name="genre">${Object.entries(GENRES).map(([k, n]) => `<option value="${k}"${k === t.genre ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="tri-detail"><label><span class="tri-nom"></span><textarea name="nom" rows="2">${ech(t.nom)}</textarea></label>
         <div class="tri-deux"><label>Qui<select name="qui">${gens.map(g => `<option${g === t.qui ? ' selected' : ''}>${ech(g)}</option>`).join('')}</select></label>
-        <label class="tri-date">Date<input type="date" name="date" value="${t.date}"></label></div></div></fieldset>`;
+        <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label></div></div></fieldset>`;
   fiche.innerHTML = `<form method="dialog" id="fTri">
     <div class="fiche-tete"><h2>Fiches proposées</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps"><p>Vérifiez, corrigez, puis ajoutez. Rien n’est créé avant.</p>${props.map(bloc).join('')}</div>
@@ -792,10 +820,10 @@ function ouvrirTri(r) {
       const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = val(b, 'qui').value, date = val(b, 'date').value, t = props[i];
       if (!o || !nom) return;
       const id = B.nouvelId(o), commun = Object.assign({ nom, ordre: maintenant + i }, signature());
-      const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, etape: '', remarque: vu }
-        : o === 'questions' ? { qui, statut: 'Ouverte', decision: '', echeance: '', theme: '', contexte: vu }
-        : o === 'rendezvous' ? { qui, statut: date ? 'À confirmer' : 'À prendre', date, heure: date ? t.heure : '', objet: t.objet || t.texte, lieu: '', retenu: '', suite: '' }
-        : { type: t.lien ? 'Site utile' : '', info: (t.texte === nom ? '' : t.texte + '\n') + vu, lien: t.lien, fiabilite: 'À vérifier', ajouteLe: aujourdhui() };
+      const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, etape: '', remarque: (t.plus ? t.plus + '\n' : '') + vu }
+        : o === 'questions' ? { qui, statut: 'Ouverte', decision: '', echeance: '', theme: '', contexte: (t.texte !== nom ? t.texte + '\n' : '') + vu }
+        : o === 'rendezvous' ? { qui, statut: !date ? 'À prendre' : t.aConfirmer === false ? 'Confirmé' : 'À confirmer', date, heure: date ? t.heure || '' : '', objet: t.objet || t.texte, lieu: '', retenu: '', suite: '' }
+        : { type: t.lien ? 'Site utile' : '', info: (t.texte === nom ? '' : t.texte + '\n') + vu, lien: t.lien || '', fiabilite: 'À vérifier', ajouteLe: aujourdhui() };
       lot.push({ coll: o, id, donnees: Object.assign(commun, donnees) }); crees.push({ o, id, texte: t.texte });
     });
     const reunion = Object.assign({}, r); delete reunion.id;
@@ -807,6 +835,30 @@ function ouvrirTri(r) {
         enregistre(Promise.all(lot.map(x => B.supprime(x.coll, x.id)).concat([B.modifie('reglages', r.id, { crees: avant })])), 'Fiches retirées.'))));
   };
   fiche.showModal(); $('.fiche-corps', fiche).scrollTop = 0;
+}
+// Le compte rendu mis en page, pour l'imprimer ou l'enregistrer en PDF (choisir « Enregistrer au format PDF » comme imprimante).
+function imprimerReunion(r) {
+  const eq = equipe(), jour = iso => /^\d{4}-\d\d-\d\d$/.test(iso || '') ? new Date(iso + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  // Une ligne courte sans point final est un titre (« Le principe retenu »).
+  const paras = t => lignesDe(t).filter(x => !ENTETES.test(plat(x).replace(/[\s:]+$/, ''))).map(x => x.length < 60 && !/[.!?…:]$/.test(x) ? `<h3>${ech(x)}</h3>` : `<p>${ech(x)}</p>`).join('') || '<p>—</p>';
+  const quiFait = lignesDe(r.quiFait).filter(x => !ENTETES.test(plat(x).replace(/[\s:]+$/, ''))).map(x => {
+    const n = new RegExp(`^(${eq.groupe})((?: a confirmer)?(?: ensemble)?)\\s*(:\\s*|$)`).exec(plat(x));
+    return n ? `<h3>${ech(x.slice(0, n[0].length).replace(/[\s:]+$/, ''))}</h3>${x.slice(n[0].length).trim() ? `<p>${ech(x.slice(n[0].length).trim())}</p>` : ''}` : `<p>${ech(x)}</p>`;
+  }).join('') || '<p>—</p>';
+  let z = document.getElementById('impression');
+  if (!z) { z = document.createElement('div'); z.id = 'impression'; document.body.append(z); }
+  z.innerHTML = `<h1>Compte rendu de réunion</h1><p class="i-sujet">${ech(r.nom)}</p><p>${ech(jour(r.date))}</p>${r.presents ? `<p>Participants : ${ech(r.presents)}</p>` : ''}
+    <h2>1. Synthèse des échanges</h2>${paras(synthese(r))}
+    <h2>2. Qui fait quoi</h2>${quiFait}
+    <h2>3. Questions encore ouvertes</h2>${lignesDe(r.questions).length ? `<ul>${lignesDe(r.questions).map(x => `<li>${ech(x)}</li>`).join('')}</ul>` : '<p>—</p>'}
+    <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}`;
+  const titre = document.title;
+  document.title = `Compte rendu ${r.nom} ${r.date}`.replace(/[\\/:*?"<>|]/g, ' ');
+  document.body.classList.add('imprime');
+  const fin = () => { document.body.classList.remove('imprime'); document.title = titre; removeEventListener('afterprint', fin); };
+  addEventListener('afterprint', fin);
+  print();
+  setTimeout(fin, 1000);
 }
 
 /* ---------- Fichiers ---------- */

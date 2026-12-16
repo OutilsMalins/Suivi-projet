@@ -77,37 +77,38 @@ with sync_playwright() as p:
     ok('date déplacée : les démarches suivent', k > 0 and nb(avant) == 0 and nb('2098-05-01') == k and '1er mai 2098' in docs('reglages')['reglages/app']['echeances'][0])
     g.click('#avis button'); att('Anciennes dates remises'); ok('déplacement annulé', nb(avant) == k and '2098' not in json.dumps(docs('reglages')))
 
-    # réunion : le résumé donne des fiches, vérifiées avant d'être créées
-    qui = next(x['qui'] for x in docs('demarches').values() if x['qui'] not in ('Tous', 'À décider', 'Basile') and ' et ' not in x['qui'])
+    # réunion : les 4 parties du compte rendu donnent des fiches, vérifiées avant d'être créées
     aller('reunions'); att('Aucune réunion'); avant = {o: len(docs(o)) for o in ('demarches', 'questions', 'rendezvous', 'bibliotheque')}
     g.click('#ajouter'); g.fill('[name=nom]', 'Point de février'); g.fill('[name=date]', '2099-02-02')
-    g.fill('[name=resume]', 'On a parlé du logo.'); g.click('#fermer'); g.click('#ajouter'); ok('résumé pas fini : gardé sur l’appareil', g.input_value('[name=resume]') == 'On a parlé du logo.')
-    g.fill('[name=resume]', f'''On a parlé du logo. Tout le monde est content.
-- {qui} doit appeler la mairie avant le 10 mars
-- Basile : préparer l’affiche
-Prendre rendez-vous avec le comptable le 12 mars à 14h30 pour la TVA
-Combien de places par séance ?
-Le nom de la société reste à décider
-Site à regarder : https://exemple.fr/guide
-À faire :
-Envoyer le <b>devis</b>
-Il faut que Basile relise le contrat''')
+    g.fill('[name=synthese]', 'On a parlé du logo.'); g.click('#fermer'); g.click('#ajouter'); ok('compte rendu pas fini : gardé sur l’appareil', g.input_value('[name=synthese]') == 'On a parlé du logo.')
+    g.fill('[name=synthese]', 'Le principe retenu\nOn a parlé du logo. Tout le monde est content. Le nom de la société reste à décider. Chacun peut chercher une salle.')
+    g.fill('[name=quiFait]', 'Qui\nCe que chacun prépare\nBasile\nPréparer l’affiche. Repérer des imprimeurs\nUn bel effet attendu.\nAlix et Basile à confirmer ensemble\nEnvoyer le <b>devis</b> avant le 10 mars. Alix peut appeler la mairie.\nCarole : relire le contrat')
+    g.fill('[name=questions]', 'Combien de places par séance\nBasile : quel tarif')
+    g.fill('[name=rdvDate]', '2099-03-12'); g.fill('[name=rdvHeure]', '14:30'); g.check('[name=rdvAConfirmer]')
+    g.fill('[name=objectif]', 'Valider l’offre. Basile pourra ensuite faire la maquette.')
     g.click('button[value=trier]'); g.wait_for_selector('#fTri')
     lu = g.evaluate("[...document.querySelectorAll('.tri')].map(b=>['genre','nom','qui','date'].map(k=>b.querySelector(`[name=${k}]`).value))")
-    attendu = [['', None, None, None], ['', None, None, None], ['demarches', 'Appeler la mairie', qui, '2099-03-10'], ['demarches', 'Préparer l’affiche', 'Basile', ''], ['rendezvous', 'Comptable', 'À décider', '2099-03-12'],
-        ['questions', 'Combien de places par séance ?', None, ''], ['questions', 'Le nom de la société reste à décider', None, ''], ['bibliotheque', 'Site à regarder', None, ''], ['demarches', 'Envoyer le <b>devis</b>', 'À décider', ''], ['demarches', 'Il faut que Basile relise le contrat', 'Basile', '']]
-    if not (len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2))): print(lu)
-    ok('résumé trié : qui, quoi, pour quand', len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2)))
+    attendu = [['questions', 'Le nom de la société reste à décider.', 'À décider', None], ['demarches', 'Chercher une salle', 'Tous', ''],
+        ['demarches', 'Préparer l’affiche', 'Basile', '2099-03-12'], ['demarches', 'Repérer des imprimeurs', 'Basile', '2099-03-12'], ['', None, None, None],
+        ['demarches', 'Envoyer le <b>devis</b>', 'Alix et Basile', '2099-03-10'], ['demarches', 'Appeler la mairie', 'Alix', '2099-03-12'], ['demarches', 'Relire le contrat', 'Carole', '2099-03-12'],
+        ['questions', 'Combien de places par séance', 'À décider', None], ['questions', 'Quel tarif', 'Basile', None],
+        ['rendezvous', 'L’équipe', 'Tous', '2099-03-12'], ['demarches', 'Confirmer la date du prochain rendez-vous', 'Tous', '2099-03-12'], ['demarches', 'Faire la maquette', 'Basile', '']]
+    bon = len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2))
+    if not bon: print(lu)
+    ok('compte rendu trié : qui, quoi, pour quand', bon)
     ok('rien n’est créé avant l’accord', {o: len(docs(o)) for o in avant} == avant)
-    g.locator('.tri [name=genre]').nth(6).select_option(''); ok('le bouton compte les fiches gardées', g.inner_text('#creer') == 'Ajouter 7 fiches')
-    g.click('#creer'); att('7 fiches ajoutées'); g.wait_for_timeout(80)
-    r = next(v for v in docs('rendezvous').values() if v['nom'] == 'Comptable'); ok('fiches créées dans les bons onglets', {o: len(docs(o)) - avant[o] for o in avant} == {'demarches': 4, 'questions': 1, 'rendezvous': 1, 'bibliotheque': 1} and r['heure'] == '14:30' and r['statut'] == 'À confirmer')
-    ok('les fiches sont reliées à la réunion', '7 fiches créées' in g.inner_text('#listeR'))
-    g.click('[data-trier]'); g.wait_for_selector('#fTri'); ok('relancer ne propose pas deux fois la même chose', g.locator('.tri').count() == 3); g.click('#fermer')
-    g.click('[data-reunion]'); g.fill('[name=presents]', 'Alix, Basile'); g.click('button[value=garder]'); att('Présents : Alix, Basile'); ok('réunion modifiée, fiches toujours reliées', '7 fiches créées' in g.inner_text('#listeR'))
-    g.click('#ajouter'); g.fill('[name=nom]', 'Courte'); g.fill('[name=resume]', 'Vérifier le budget'); g.click('button[value=trier]'); g.wait_for_selector('#fTri'); g.click('#creer'); att('1 fiche ajoutée'); g.wait_for_timeout(50); g.click('#avis button'); att('Fiches retirées'); g.wait_for_timeout(50); ok('annuler retire les fiches', len(docs('demarches')) == avant['demarches'] + 4)
+    g.locator('.tri [name=genre]').nth(3).select_option(''); ok('le bouton compte les fiches gardées', g.inner_text('#creer') == 'Ajouter 11 fiches')
+    g.click('#creer'); att('11 fiches ajoutées'); g.wait_for_timeout(80)
+    r = next(v for v in docs('rendezvous').values() if v['nom'] == 'L’équipe')
+    ok('fiches créées dans les bons onglets', {o: len(docs(o)) - avant[o] for o in avant} == {'demarches': 7, 'questions': 3, 'rendezvous': 1, 'bibliotheque': 0} and r['heure'] == '14:30' and r['statut'] == 'À confirmer' and r['date'] == '2099-03-12')
+    ok('les fiches sont reliées à la réunion', '11 fiches créées' in g.inner_text('#listeR'))
+    g.click('[data-trier]'); g.wait_for_selector('#fTri'); ok('relancer ne propose pas deux fois la même chose', g.locator('.tri').count() == 2); g.click('#fermer')
+    g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-imprimer]')
+    t = g.evaluate('window.imprime') or ''; ok('compte rendu imprimable en 4 parties', all(x in t for x in ('Compte rendu de réunion', '1. Synthèse des échanges', '2. Qui fait quoi', 'Alix et Basile à confirmer ensemble', '3. Questions encore ouvertes', '4. Prochain rendez-vous', 'à confirmer')) and 'Ce que chacun prépare' not in t)
+    g.click('[data-reunion]'); g.fill('[name=presents]', 'Alix, Basile'); g.click('button[value=garder]'); att('Présents : Alix, Basile'); ok('réunion modifiée, fiches toujours reliées', '11 fiches créées' in g.inner_text('#listeR'))
+    g.click('#ajouter'); g.fill('[name=nom]', 'Courte'); g.fill('[name=quiFait]', 'Alix\nVérifier le budget'); g.click('button[value=trier]'); g.wait_for_selector('#fTri'); g.click('#creer'); att('1 fiche ajoutée'); g.wait_for_timeout(50); g.click('#avis button'); att('Fiches retirées'); g.wait_for_timeout(50); ok('annuler retire les fiches', len(docs('demarches')) == avant['demarches'] + 7)
     # on remet comme avant, pour la suite de l'essai
-    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='Comptable')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='L’équipe')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
 
     # fichiers : 2 Mo = 3 morceaux
     contenu = bytes(i * 7 % 256 for i in range(2_000_000)); aller('fichiers')

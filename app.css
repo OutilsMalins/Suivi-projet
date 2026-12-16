@@ -173,3 +173,23 @@ label.lien { display: inline-block; font-size: 16px; }
   #fInvite { grid-template-columns: 1fr 1.4fr auto; align-items: end; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Réunion : les 4 parties du compte rendu */
+.partie { font-size: 17px; font-weight: 750; margin-top: 8px; padding-top: 14px; border-top: 3px solid var(--sol); }
+label.case { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accent-color: var(--action); }
+
+/* Compte rendu imprimé ou enregistré en PDF */
+#impression { display: none; }
+@media print {
+  @page { margin: 18mm; }
+  body.imprime { background: #fff; }
+  body.imprime > *:not(#impression) { display: none !important; }
+  body.imprime #impression { display: block; color: #000; font: 11pt/1.45 Archivo, Arial, sans-serif; }
+  #impression h1 { font-size: 20pt; text-align: center; margin-bottom: 14pt; }
+  #impression .i-sujet { color: #1f5fa8; font-weight: 700; font-size: 12pt; }
+  #impression h2 { font-size: 14pt; color: #1f5fa8; margin: 18pt 0 6pt; break-after: avoid; }
+  #impression h3 { font-size: 11pt; margin: 10pt 0 2pt; break-after: avoid; }
+  #impression p { margin: 0 0 5pt; }
+  #impression ul { margin: 0 0 6pt; padding-left: 16pt; list-style: disc; }
+}
