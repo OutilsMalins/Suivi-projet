@@ -77,6 +77,38 @@ with sync_playwright() as p:
     ok('date déplacée : les démarches suivent', k > 0 and nb(avant) == 0 and nb('2098-05-01') == k and '1er mai 2098' in docs('reglages')['reglages/app']['echeances'][0])
     g.click('#avis button'); att('Anciennes dates remises'); ok('déplacement annulé', nb(avant) == k and '2098' not in json.dumps(docs('reglages')))
 
+    # réunion : le résumé donne des fiches, vérifiées avant d'être créées
+    qui = next(x['qui'] for x in docs('demarches').values() if x['qui'] not in ('Tous', 'À décider', 'Basile') and ' et ' not in x['qui'])
+    aller('reunions'); att('Aucune réunion'); avant = {o: len(docs(o)) for o in ('demarches', 'questions', 'rendezvous', 'bibliotheque')}
+    g.click('#ajouter'); g.fill('[name=nom]', 'Point de février'); g.fill('[name=date]', '2099-02-02')
+    g.fill('[name=resume]', 'On a parlé du logo.'); g.click('#fermer'); g.click('#ajouter'); ok('résumé pas fini : gardé sur l’appareil', g.input_value('[name=resume]') == 'On a parlé du logo.')
+    g.fill('[name=resume]', f'''On a parlé du logo. Tout le monde est content.
+- {qui} doit appeler la mairie avant le 10 mars
+- Basile : préparer l’affiche
+Prendre rendez-vous avec le comptable le 12 mars à 14h30 pour la TVA
+Combien de places par séance ?
+Le nom de la société reste à décider
+Site à regarder : https://exemple.fr/guide
+À faire :
+Envoyer le <b>devis</b>
+Il faut que Basile relise le contrat''')
+    g.click('button[value=trier]'); g.wait_for_selector('#fTri')
+    lu = g.evaluate("[...document.querySelectorAll('.tri')].map(b=>['genre','nom','qui','date'].map(k=>b.querySelector(`[name=${k}]`).value))")
+    attendu = [['', None, None, None], ['', None, None, None], ['demarches', 'Appeler la mairie', qui, '2099-03-10'], ['demarches', 'Préparer l’affiche', 'Basile', ''], ['rendezvous', 'Comptable', 'À décider', '2099-03-12'],
+        ['questions', 'Combien de places par séance ?', None, ''], ['questions', 'Le nom de la société reste à décider', None, ''], ['bibliotheque', 'Site à regarder', None, ''], ['demarches', 'Envoyer le <b>devis</b>', 'À décider', ''], ['demarches', 'Il faut que Basile relise le contrat', 'Basile', '']]
+    if not (len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2))): print(lu)
+    ok('résumé trié : qui, quoi, pour quand', len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2)))
+    ok('rien n’est créé avant l’accord', {o: len(docs(o)) for o in avant} == avant)
+    g.locator('.tri [name=genre]').nth(6).select_option(''); ok('le bouton compte les fiches gardées', g.inner_text('#creer') == 'Ajouter 7 fiches')
+    g.click('#creer'); att('7 fiches ajoutées'); g.wait_for_timeout(80)
+    r = next(v for v in docs('rendezvous').values() if v['nom'] == 'Comptable'); ok('fiches créées dans les bons onglets', {o: len(docs(o)) - avant[o] for o in avant} == {'demarches': 4, 'questions': 1, 'rendezvous': 1, 'bibliotheque': 1} and r['heure'] == '14:30' and r['statut'] == 'À confirmer')
+    ok('les fiches sont reliées à la réunion', '7 fiches créées' in g.inner_text('#listeR'))
+    g.click('[data-trier]'); g.wait_for_selector('#fTri'); ok('relancer ne propose pas deux fois la même chose', g.locator('.tri').count() == 3); g.click('#fermer')
+    g.click('[data-reunion]'); g.fill('[name=presents]', 'Alix, Basile'); g.click('button[value=garder]'); att('Présents : Alix, Basile'); ok('réunion modifiée, fiches toujours reliées', '7 fiches créées' in g.inner_text('#listeR'))
+    g.click('#ajouter'); g.fill('[name=nom]', 'Courte'); g.fill('[name=resume]', 'Vérifier le budget'); g.click('button[value=trier]'); g.wait_for_selector('#fTri'); g.click('#creer'); att('1 fiche ajoutée'); g.wait_for_timeout(50); g.click('#avis button'); att('Fiches retirées'); g.wait_for_timeout(50); ok('annuler retire les fiches', len(docs('demarches')) == avant['demarches'] + 4)
+    # on remet comme avant, pour la suite de l'essai
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='Comptable')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
+
     # fichiers : 2 Mo = 3 morceaux
     contenu = bytes(i * 7 % 256 for i in range(2_000_000)); aller('fichiers')
     g.set_input_files('#choix', {'name': 'essai été.pdf', 'mimeType': 'application/pdf', 'buffer': contenu}); att('essai été.pdf', '#listeF')
@@ -106,7 +138,7 @@ with sync_playwright() as p:
     ok('deux fichiers dans la corbeille, morceaux gardés', 'Corbeille (2)' in g.inner_text('#listeF') and [k for k in g.evaluate('FAUX.docs()') if '/morceaux/' in k])
     if not g.query_selector('#corbeille[open]'): g.click('#corbeille summary')
     g.locator('[data-effacer]').first.click(); g.wait_for_timeout(150); ok('supprimer pour de bon', len(docs('fichiers')) == 1)
-    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){if(/^fichiers\/[^/]+$/.test(k)){const d=JSON.parse(e.docs[k]);d.corbeille.le-=31*864e5;e.docs[k]=JSON.stringify(d)}}localStorage.faux=JSON.stringify(e);FAUX.relance()}")
+    g.evaluate(r"()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){if(/^fichiers\/[^/]+$/.test(k)){const d=JSON.parse(e.docs[k]);d.corbeille.le-=31*864e5;e.docs[k]=JSON.stringify(d)}}localStorage.faux=JSON.stringify(e);FAUX.relance()}")
     g.wait_for_timeout(200); ok('après 30 jours : effacé avec ses morceaux', not [k for k in g.evaluate('FAUX.docs()') if k.startswith('fichiers/')])
 
     # la copie de secours est pour le créateur seulement
@@ -114,7 +146,7 @@ with sync_playwright() as p:
 
     # Alix revient : elle voit ce que Basile a changé, et la copie de secours
     sortir(); compte('alix@test.fr', False); att('Ce qui a changé'); t = g.inner_text('#changements')
-    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a ajouté la démarche', 'Tâche test', 'Basile a ajouté la question', 'Quel nom ?', 'Basile a modifié 19 questions', 'Démarche inventée 3, Démarche inventée 4 et', 'Nouveau')))
+    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Info ajoutée', 'Question ajoutée', 'Quel nom ?', '19 questions modifiées', 'Nouveau')) and 'Basile' not in t)
     g.click('#changements button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
     aller('equipe')
     with g.expect_download() as dl: g.click('#copie')

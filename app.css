@@ -101,6 +101,20 @@ button.corps:hover b { text-decoration: underline; }
 .gris { background: #e3e9e6; } .bleu { background: #cde3f5; } .vert { background: #cdebd2; }
 .orange { background: #fddcb8; } .jaune { background: #fdeeb0; } .rouge { background: #f7d0ca; }
 
+/* Réunions */
+.resume { white-space: normal; }
+details summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+details li { border-bottom: 1px solid var(--trait); }
+details li .lien { text-align: left; }
+.fiche-choix { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 16px; }
+.tri { min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 3px solid var(--sol); display: grid; gap: 10px; }
+.tri-texte { font-weight: 600; }
+.tri-non { border-top-color: var(--trait); }
+.tri-non .tri-texte { font-weight: 400; color: var(--encre-2); }
+.tri-detail { display: grid; gap: 10px; }
+.tri-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tri-deux label { min-width: 0; align-content: start; }
+
 /* Fichiers */
 .depot { position: relative; display: grid; justify-items: center; gap: 4px; padding: 30px 18px; border: 2px dashed var(--action); border-radius: 10px; background: var(--feuille); text-align: center; cursor: pointer; }
 .depot input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }

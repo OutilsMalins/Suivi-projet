@@ -1,6 +1,6 @@
 # Suivi du projet
 
-Appli web de suivi à plusieurs : démarches, rendez-vous, questions à trancher, infos et liens, brouillons, fichiers.
+Appli web de suivi à plusieurs : réunions, démarches, rendez-vous, questions à trancher, infos et liens, brouillons, fichiers.
 La page est hébergée par GitHub Pages. Les comptes, les données et les fichiers sont dans Firebase (offre gratuite Spark).
 
 **Ce dépôt est public : n'y mettre ni données du projet, ni adresse mail, ni copie de secours.**
@@ -26,6 +26,14 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 | `lib/` | bibliothèque Firebase 13.5.1 |
 | `outils/` | aperçu en un seul fichier, sans compte |
 | `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |
+
+## Réunions
+
+On écrit le résumé, une idée par ligne. `trierPhrase` (dans `app.js`) propose des fiches avec des règles simples : mots-clés, prénoms connus, dates.
+Ce n'est pas une intelligence artificielle : la personne vérifie et corrige avant que les fiches soient créées.
+Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-…`), déjà couverte par les règles publiées.
+
+Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé ».
 
 ## Limites
 
