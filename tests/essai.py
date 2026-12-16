@@ -86,6 +86,17 @@ with sync_playwright() as p:
     g.set_input_files('#choix', {'name': 'gros.zip', 'mimeType': 'application/zip', 'buffer': b'0' * (10 * 1024 * 1024 + 1)}); att('dépasse 10 Mo'); ok('fichier trop gros refusé avec une solution', len(docs('fichiers')) == 1)
     g.evaluate("""()=>{const t=new DataTransfer();t.items.add(new File(['abc'],'glisse.txt',{type:'text/plain'}));document.querySelector('#depot').dispatchEvent(new DragEvent('drop',{dataTransfer:t,bubbles:true,cancelable:true}))}"""); att('glisse.txt', '#listeF'); ok('fichier glissé', len(docs('fichiers')) == 2)
     g.click('[data-note]'); att('Note de test'); ok('note sur un fichier', True)
+    # nouvelle version d'un fichier, retour à celle d'avant, nouveau nom
+    ident = g.locator('#listeF .ligne', has_text='essai été.pdf').locator('[data-remplacer]').get_attribute('data-remplacer'); fiche = lambda: docs('fichiers')['fichiers/' + ident]
+    def change(t):
+        with g.expect_file_chooser() as fc: g.click(f'[data-remplacer="{ident}"]')
+        fc.value.set_files({'name': 'essai été (1).pdf', 'mimeType': 'application/pdf', 'buffer': t}); att('Nouvelle version enregistrée'); g.wait_for_timeout(80)
+    def lu():
+        with g.expect_download() as dl: g.click(f'[data-prendre="{ident}"] >> nth=0')
+        return open(dl.value.path(), 'rb').read()
+    change(b'version 2'); ok('fichier remplacé, même nom', lu() == b'version 2' and fiche()['nom'] == 'essai été.pdf' and fiche()['avant']['taille'] == 2_000_000)
+    g.click(f'[data-avant="{ident}"]'); att('Version d’avant remise'); g.wait_for_timeout(80); ok('version d’avant remise', lu() == contenu)
+    g.click(f'[data-renommer="{ident}"]'); att('Fichier renommé'); ok('fichier renommé, type gardé', fiche()['nom'] == 'Note de test.pdf')
     g.locator('[data-oter]').first.click(); g.wait_for_timeout(100); g.locator('[data-oter]').first.click(); g.wait_for_timeout(150); ok('fichiers supprimés avec leurs morceaux', not [k for k in g.evaluate('FAUX.docs()') if k.startswith('fichiers/')])
 
     # copie de secours, puis retrait de Basile pendant qu'il est connecté
