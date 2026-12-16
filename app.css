@@ -182,10 +182,15 @@ label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
 /* BMC */
 .sous-titre { margin: 18px 0 10px; font-size: 17px; }
 #cartesOutils { display: grid; gap: 10px; margin-bottom: 26px; }
-.carte-outil { display: grid; align-content: start; gap: 2px; padding: 15px 16px; border: 0; border-left: 6px solid var(--balise); background: var(--sol); color: #fff; text-align: left; text-decoration: none; }
-.carte-outil b { font-size: 18px; text-decoration: underline; text-underline-offset: 3px; }
-.carte-plus { border: 2px dashed var(--action); background: none; color: var(--encre); }
+.carte-outil { display: flex; align-items: stretch; justify-content: space-between; border-left: 6px solid var(--balise); background: var(--sol); color: #fff; }
+.carte-outil a { flex: 1; min-width: 0; padding: 15px 8px 15px 16px; color: inherit; text-decoration: none; }
+.carte-outil b, .carte-plus b { display: block; font-size: 18px; text-decoration: underline; text-underline-offset: 3px; }
+.carte-outil button { flex: none; align-self: center; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: #cfe3dc; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.carte-outil button:hover { color: #fff; }
+.carte-plus { padding: 15px 16px; border: 2px dashed var(--action); background: none; text-align: left; }
 .carte-plus b { color: var(--action); }
+.remettre { grid-column: 1 / -1; }
+.remettre .lien { font-size: inherit; }
 #etatBmc { margin: 4px 0 14px; }
 #grilleBmc { display: grid; gap: 10px; }
 .bloc-bmc { position: relative; padding: 12px 14px 14px; border: 1.5px solid var(--sol); background: var(--feuille); }

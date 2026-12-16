@@ -45,6 +45,7 @@ Il y en a un seul, rangé dans `reglages/bmc` (champs `b1` à `b9`). Il s'imprim
 - **Tableaux d'idées** (`#soncase`, `#tableau-…`) : chacun ajoute ses idées et dit « D'accord ». Tout éditeur peut créer un tableau, sans toucher au code. Une idée = un document `reglages/idee-…`.
 - **Ébauche du site** (`#site`) : l'aperçu d'une page dont on écrit les textes. Visible par l'équipe seulement.
 - **Essai de créneaux** (`#creneaux`) : horaires et nombre d'inscrits. Jamais de noms de salariés.
+- « Supprimer » un outil fourni le cache pour toute l'équipe (`reglages/outils`, champs `x_…`) et garde son contenu. Un tableau créé par l'équipe est vraiment supprimé.
 
 ## Limites
 

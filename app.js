@@ -954,15 +954,34 @@ const garde = (id, champs, genre) => objet(id).id ? B.modifie('reglages', id, Ob
 function cartesOutils() {
   const z = $('#cartesOutils'); if (!z) return;
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
-  const carte = (o, nom, texte, plus) => `<a class="carte-outil ${plus || ''}" href="#${ech(o)}"><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span></a>`;
-  const site = SITE.filter(x => objet('site')[x[0]]).length;
-  z.innerHTML = carte('bmc', 'Business Model Canvas (BMC)', n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', 'carte-bmc')
-    + carte('soncase', SONCASE.nom, nbIdees('soncase'))
-    + carte('site', 'Ébauche du site internet', site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs')
-    + carte('creneaux', 'Essai de créneaux', objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée')
-    + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
-    + '<button type="button" class="carte-outil carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>';
+  const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
+  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span></a><button type="button" data-ote="${ech(o)}" aria-label="Supprimer : ${ech(nom)}">Supprimer</button></div>`;
+  const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
+    site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
+    creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée' };
+  const enleves = Object.keys(FOURNIS).filter(o => otes['x_' + o]);
+  z.innerHTML = Object.keys(FOURNIS).filter(o => !enleves.includes(o)).map(o => carte(o, FOURNIS[o], textes[o])).join('') + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
+    + '<button type="button" class="carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>'
+    + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
+  z.querySelectorAll('[data-ote]').forEach(b => { b.onclick = () => oterOutil(b.dataset.ote); });
+  z.querySelectorAll('[data-remet]').forEach(b => { b.onclick = () => enregistre(garde('outils', { ['x_' + b.dataset.remet]: false }, 'outils'), 'Remis, avec son contenu.'); });
+}
+// Les outils fournis par l'appli : les supprimer les retire de la liste pour toute l'équipe, mais garde leur contenu.
+const FOURNIS = { bmc: 'Business Model Canvas (BMC)', soncase: SONCASE.nom, site: 'Ébauche du site internet', creneaux: 'Essai de créneaux' };
+function oterOutil(o) {
+  if (!FOURNIS[o]) return supprimerTableau(tableauxPerso().find(t => t.id === o));
+  const met = v => garde('outils', { ['x_' + o]: v }, 'outils');
+  enregistre(met(true));
+  if (navigator.onLine) dire('Outil supprimé. Son contenu est gardé.', 'Annuler', () => enregistre(met(false), 'Remis en place.'));
+}
+function supprimerTableau(t) {
+  const l = [t].concat(idees(t.id)).map(x => { const d = Object.assign({}, x); delete d.id; return { coll: 'reglages', id: x.id, donnees: d }; });
+  if (!confirm(`Supprimer « ${t.nom} » et ${pluriel(l.length - 1, 'idée', 'idées')} pour toute l’équipe ?`)) return;
+  if (fiche.open) fiche.close();
+  location.hash = 'brouillons';
+  enregistre(Promise.all(l.map(x => B.supprime('reglages', x.id))));
+  if (navigator.onLine) dire('Tableau supprimé.', 'Annuler', () => enregistre(B.ecrisTout(l), 'Remis en place.'));
 }
 
 /* Tableau d'idées */
@@ -1040,13 +1059,7 @@ function ouvrirTableau(t) {
     enregistre(neuf ? B.ecris('reglages', id, Object.assign({ genre: 'tableau', ordre: base }, champs)) : B.modifie('reglages', id, champs), neuf ? 'Tableau créé.' : 'Enregistré.');
     if (neuf) location.hash = id;
   };
-  if (!neuf) $('#supprimer').onclick = () => {
-    const l = [t].concat(idees(t.id)).map(x => { const d = Object.assign({}, x); delete d.id; return { coll: 'reglages', id: x.id, donnees: d }; });
-    if (!confirm(`Supprimer « ${t.nom} » et ${pluriel(l.length - 1, 'idée', 'idées')} pour toute l’équipe ?`)) return;
-    fiche.close(); location.hash = 'brouillons';
-    enregistre(Promise.all(l.map(x => B.supprime('reglages', x.id))));
-    if (navigator.onLine) dire('Tableau supprimé.', 'Annuler', () => enregistre(B.ecrisTout(l), 'Remis en place.'));
-  };
+  if (!neuf) $('#supprimer').onclick = () => supprimerTableau(t);
   fiche.showModal(); e.nom.focus();
 }
 
