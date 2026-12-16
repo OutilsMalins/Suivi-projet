@@ -58,6 +58,7 @@ const ONGLETS = {
   }
 };
 const ORDRE = ['accueil', 'reunions', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
+const HORS_ONGLETS = ['equipe', 'bmc'];   // pages sans onglet à elles
 const NOMS = { accueil: 'Accueil', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
@@ -218,7 +219,7 @@ function arreter() {
 function demarrer() {
   arreter();
   const voulu = location.hash.slice(1);
-  etat.onglet = ORDRE.includes(voulu) || voulu === 'equipe' ? voulu : 'accueil';
+  etat.onglet = ORDRE.concat(HORS_ONGLETS).includes(voulu) ? voulu : 'accueil';
   // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
   const vu = 'vu_' + etat.qui.mail;
   etat.depuis = Number(retenir(vu)) || Date.now() - 7 * 864e5; retenir(vu, String(Date.now()));
@@ -256,13 +257,13 @@ addEventListener('online', reseau); addEventListener('offline', reseau);
 addEventListener('hashchange', () => {
   if (!$('#page')) return;
   const o = location.hash.slice(1);
-  if (o === etat.onglet || !(ORDRE.includes(o) || o === 'equipe')) return;
+  if (o === etat.onglet || !ORDRE.concat(HORS_ONGLETS).includes(o)) return;
   etat.onglet = o; page(); scrollTo(0, 0);
 });
 function page() {
   const o = etat.onglet;
   document.querySelectorAll('nav a').forEach(a => {
-    const ici = a.dataset.o === o;
+    const ici = a.dataset.o === (o === 'bmc' ? 'brouillons' : o);
     if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
     else a.removeAttribute('aria-current');
   });
@@ -271,6 +272,7 @@ function page() {
   else if (o === 'fichiers') pageFichiers();
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
+  else if (o === 'bmc') pageBmc();
   else pageListe(o);
 }
 // Des données viennent d'arriver : on ne redessine que ce qui en dépend.
@@ -279,8 +281,9 @@ function actualiser(c) {
   const o = etat.onglet;
   if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
-  else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); }
+  else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') carteBmc(); }
   else if (o === 'reunions') listeReunions();
+  else if (o === 'bmc') { if (c === 'reglages') grilleBmc(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
 }
@@ -383,8 +386,9 @@ function pageListe(o) {
   $('#page').innerHTML = `
     <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
     <p class="aide">${c.aide}</p>
-    <div class="filtres" id="filtres"></div><div id="lignes"></div>`;
+    ${o === 'brouillons' ? '<div id="carteBmc"></div>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
   $('#ajouter').onclick = () => ouvrir(o, null);
+  carteBmc();
   $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>`;
   const f = etat.filtres[o] = etat.filtres[o] || {};
   $('#cherche').value = f.texte || '';
@@ -845,20 +849,95 @@ function imprimerReunion(r) {
     const n = new RegExp(`^(${eq.groupe})((?: a confirmer)?(?: ensemble)?)\\s*(:\\s*|$)`).exec(plat(x));
     return n ? `<h3>${ech(x.slice(0, n[0].length).replace(/[\s:]+$/, ''))}</h3>${x.slice(n[0].length).trim() ? `<p>${ech(x.slice(n[0].length).trim())}</p>` : ''}` : `<p>${ech(x)}</p>`;
   }).join('') || '<p>—</p>';
-  let z = document.getElementById('impression');
-  if (!z) { z = document.createElement('div'); z.id = 'impression'; document.body.append(z); }
-  z.innerHTML = `<h1>Compte rendu de réunion</h1><p class="i-sujet">${ech(r.nom)}</p><p>${ech(jour(r.date))}</p>${r.presents ? `<p>Participants : ${ech(r.presents)}</p>` : ''}
+  imprimer(`<h1>Compte rendu de réunion</h1><p class="i-sujet">${ech(r.nom)}</p><p>${ech(jour(r.date))}</p>${r.presents ? `<p>Participants : ${ech(r.presents)}</p>` : ''}
     <h2>1. Synthèse des échanges</h2>${paras(synthese(r))}
     <h2>2. Qui fait quoi</h2>${quiFait}
     <h2>3. Questions encore ouvertes</h2>${lignesDe(r.questions).length ? `<ul>${lignesDe(r.questions).map(x => `<li>${ech(x)}</li>`).join('')}</ul>` : '<p>—</p>'}
-    <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}`;
+    <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}`, `Compte rendu ${r.nom} ${r.date}`);
+}
+// Remplace la page par ce contenu le temps de l'impression. Le nom proposé pour le PDF est le titre.
+function imprimer(html, nom) {
+  let z = document.getElementById('impression');
+  if (!z) { z = document.createElement('div'); z.id = 'impression'; document.body.append(z); }
+  z.innerHTML = html;
   const titre = document.title;
-  document.title = `Compte rendu ${r.nom} ${r.date}`.replace(/[\\/:*?"<>|]/g, ' ');
+  document.title = nom.replace(/[\\/:*?"<>|]/g, ' ');
   document.body.classList.add('imprime');
   const fin = () => { document.body.classList.remove('imprime'); document.title = titre; removeEventListener('afterprint', fin); };
   addEventListener('afterprint', fin);
   print();
   setTimeout(fin, 1000);
+}
+
+/* ---------- BMC : le Business Model Canvas en 9 blocs, dans l'ordre et la disposition de la CCI ---------- */
+// Un seul BMC, partagé, rangé dans « reglages » (id « bmc », champs b1 à b9) : déjà couvert par les règles publiées.
+const BMC = [
+  ['b1', 'Segments de clientèle', ['Qui sont vos clients ? Y a-t-il plusieurs types de clients ?', 'Ceux qui paient sont-ils ceux qui utilisent ?', 'Qu’est-ce qui les caractérise : taille, métier, lieu ?', 'Qui n’est pas client, et pourquoi ?']],
+  ['b2', 'Propositions de valeur', ['Que proposez-vous, en une phrase ?', 'À quel besoin ou problème répondez-vous ?', 'Pourquoi vous choisir plutôt qu’un concurrent ?', 'L’offre change-t-elle selon le type de client ?']],
+  ['b3', 'Canaux', ['Comment les clients vont-ils vous découvrir ?', 'Comment allez-vous vendre : contact direct, site, réseau ?']],
+  ['b4', 'Relations avec les clients', ['Comment attirer vos clients, puis les garder ?', 'Par quels moyens échangez-vous avec eux ?', 'Quelle image voulez-vous donner ?']],
+  ['b5', 'Flux de revenus', ['Comment l’argent rentre-t-il ?', 'Comment chaque type de client paie-t-il : à la séance, au forfait, par abonnement ?', 'Le prix est-il fixe, ou change-t-il selon les options ou la quantité ?']],
+  ['b6', 'Ressources clés', ['De quoi avez-vous besoin : personnes, savoir-faire, matériel, outils, argent ?', 'Qu’est-ce qui est vraiment indispensable ?']],
+  ['b7', 'Activités clés', ['Que devez-vous faire chaque semaine pour que l’activité tourne ?', 'Pensez à la préparation, à l’animation, à la vente et à la gestion.']],
+  ['b8', 'Partenaires clés', ['Qui peut vous aider ou vous recommander ?', 'Que vous apporte chacun : des clients, des moyens, moins de risques ?']],
+  ['b9', 'Structure des coûts', ['Quelles dépenses sont les plus lourdes ?', 'Lesquelles sont fixes, et lesquelles dépendent du nombre de séances ?', 'Misez-vous sur un prix bas ou sur la qualité ?']]
+];
+const bmc = () => D('reglages').find(r => r.id === 'bmc') || {};
+const blocsRemplis = () => BMC.filter(([k]) => bmc()[k]).length;
+const nomBloc = k => { const i = BMC.findIndex(x => x[0] === k); return `${i + 1}. ${BMC[i][1]}`; };
+const enListe = t => `<ul>${String(t).split('\n').map(x => x.replace(/^[\s\-–—•*·]+/, '').trim()).filter(Boolean).map(x => `<li>${avecLiens(x)}</li>`).join('')}</ul>`;
+function carteBmc() {
+  const z = $('#carteBmc'); if (!z) return;
+  const n = blocsRemplis();
+  z.innerHTML = `<a class="carte-bmc" href="#bmc"><b>Business Model Canvas (BMC)</b><span>${!etat.charge.reglages ? 'Chargement…' : n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI'}</span></a>`;
+}
+function pageBmc() {
+  $('#page').innerHTML = `
+    <p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+    <div class="titre"><h2>Business Model Canvas</h2><button class="plein" id="imprimerBmc">Imprimer ou enregistrer en PDF</button></div>
+    <p class="aide">Le modèle de la CCI Savoie : votre projet en 9 blocs. Touchez un bloc pour le remplir, en suivant les numéros. Toute l’équipe voit et modifie le même.</p>
+    <p id="etatBmc"></p><div id="grilleBmc"></div>`;
+  $('#imprimerBmc').onclick = imprimerBmc;
+  grilleBmc();
+}
+function grilleBmc() {
+  const z = $('#grilleBmc'); if (!z) return;
+  if (!etat.charge.reglages) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const v = bmc(), n = blocsRemplis();
+  $('#etatBmc').innerHTML = `<b>${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9</b>${v.majLe ? `<span class="petit">, modifié le ${quand(v.majLe)}</span>` : ''}`;
+  z.innerHTML = BMC.map(([k, , aide]) => `<section class="bloc-bmc ${k}${v[k] ? '' : ' a-remplir'}">
+      <h3><button data-bloc="${k}">${ech(nomBloc(k))}</button></h3>${v[k] ? enListe(v[k]) : `<p class="petit">${ech(aide[0])}</p>`}</section>`).join('');
+  z.querySelectorAll('[data-bloc]').forEach(b => { b.onclick = () => ouvrirBloc(b.dataset.bloc); });
+}
+function ouvrirBloc(k) {
+  const aide = BMC.find(x => x[0] === k)[2], depart = bmc()[k] || '';
+  fiche.innerHTML = `<form method="dialog" id="fBloc">
+    <div class="fiche-tete"><h2>${ech(nomBloc(k))}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps"><ul class="aide-bmc">${aide.map(x => `<li>${ech(x)}</li>`).join('')}</ul>
+      <label>Vos idées, une par ligne<textarea name="texte" rows="9">${ech(depart)}</textarea></label></div>
+    <div class="fiche-pied"><span></span><button class="plein">Enregistrer</button></div></form>`;
+  const f = $('#fBloc'), texte = () => f.elements.texte.value.trim();
+  const fermer = () => { if (texte() === depart || confirm('Fermer sans enregistrer vos changements ?')) fiche.close(); };
+  $('#fermer').onclick = fermer;
+  fiche.oncancel = ev => { ev.preventDefault(); fermer(); };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const t = texte(), actuel = bmc()[k] || '';
+    if (t !== depart) {
+      // Deux personnes sur le même bloc : on garde les deux textes plutôt que d'effacer celui de l'autre.
+      const garde = actuel !== depart && actuel !== t ? `${t}\n${actuel}`.trim() : t, champs = Object.assign({ [k]: garde }, signature());
+      enregistre(bmc().id ? B.modifie('reglages', 'bmc', champs) : B.ecris('reglages', 'bmc', Object.assign({ genre: 'bmc' }, champs)),
+        garde === t ? 'Bloc enregistré.' : 'Quelqu’un a rempli ce bloc en même temps : les deux textes sont gardés. Relisez-les.');
+    }
+    fiche.close();
+  };
+  fiche.showModal(); f.elements.texte.focus();
+}
+function imprimerBmc() {
+  const v = bmc();
+  imprimer(`<style>@page { size: A4 landscape; margin: 9mm; }</style><h1 class="i-bmc">Business Model Canvas</h1>
+    <div class="grille-papier">${BMC.map(([k]) => `<section class="bloc-bmc ${k}"><h3>${ech(nomBloc(k))}</h3>${v[k] ? enListe(v[k]) : ''}</section>`).join('')}</div>
+    <p class="i-pied">Le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>`, `BMC ${aujourdhui()}`);
 }
 
 /* ---------- Fichiers ---------- */

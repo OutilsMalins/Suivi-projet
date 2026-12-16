@@ -35,6 +35,11 @@ Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-
 
 Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé ».
 
+## BMC
+
+Le Business Model Canvas en 9 blocs est dans l'onglet Brouillons (`#bmc`), avec la numérotation et la disposition de la CCI Savoie.
+Il y en a un seul, rangé dans `reglages/bmc` (champs `b1` à `b9`). Il s'imprime en A4 paysage.
+
 ## Limites
 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.

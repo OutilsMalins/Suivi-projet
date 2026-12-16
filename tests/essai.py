@@ -110,6 +110,17 @@ with sync_playwright() as p:
     # on remet comme avant, pour la suite de l'essai
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='L’équipe')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
 
+    # BMC : 9 blocs partagés, dans les brouillons
+    aller('brouillons'); att('Votre projet en 9 blocs'); g.click('.carte-bmc'); att('0 bloc rempli sur 9'); ok('BMC vide : 9 blocs à remplir, onglet Brouillons allumé', g.locator('.bloc-bmc.a-remplir').count() == 9 and g.inner_text('nav a[aria-current]') == 'Brouillons')
+    g.click('[data-bloc=b1]'); g.fill('[name=texte]', '- PME de bureaux\n- <i>Ateliers</i>'); g.click('#fBloc .plein'); att('Bloc enregistré'); att('1 bloc rempli sur 9')
+    ok('bloc rempli et partagé', g.locator('.b1 li').all_inner_texts() == ['PME de bureaux', '<i>Ateliers</i>'] and 'PME' in docs('reglages')['reglages/bmc']['b1'])
+    g.click('[data-bloc=b1]'); g.fill('[name=texte]', 'Ma version')
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux),d=JSON.parse(e.docs['reglages/bmc']);d.b1='Version de l’autre';d.b5='Forfait';e.docs['reglages/bmc']=JSON.stringify(d);localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.click('#fBloc .plein'); att('les deux textes sont gardés')
+    d = docs('reglages')['reglages/bmc']; ok('deux personnes sur le même bloc : rien d’effacé', d['b1'] == 'Ma version\nVersion de l’autre' and d['b5'] == 'Forfait')
+    g.evaluate("window.print=()=>{window.papier=document.querySelector('#impression').innerText+'|'+document.title}"); g.click('#imprimerBmc'); ok('BMC imprimé : les 9 blocs', all(f'{i}. ' in g.evaluate('papier') for i in range(1, 10)) and 'Ma version' in g.evaluate('papier') and '|BMC ' in g.evaluate('papier'))
+    g.goto(URL + '#accueil'); g.reload(); att('démarches faites'); aller('brouillons'); ok('carte à jour dans les brouillons', '2 blocs remplis sur 9' in g.inner_text('#carteBmc'))
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);delete e.docs['reglages/bmc'];localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(50)
+
     # fichiers : 2 Mo = 3 morceaux
     contenu = bytes(i * 7 % 256 for i in range(2_000_000)); aller('fichiers')
     g.set_input_files('#choix', {'name': 'essai été.pdf', 'mimeType': 'application/pdf', 'buffer': contenu}); att('essai été.pdf', '#listeF')
