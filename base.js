@@ -58,6 +58,14 @@
       }
     },
 
+    async modifieTout(liste) {          // [{coll, id, champs}]
+      for (let i = 0; i < liste.length; i += 400) {
+        const lot = db.batch();
+        liste.slice(i, i + 400).forEach(x => lot.update(db.collection(x.coll).doc(x.id), x.champs));
+        await lot.commit();
+      }
+    },
+
     // Un fichier est rangé en morceaux. Sa fiche est écrite en dernier :
     // un envoi coupé en route n'apparaît donc jamais dans la liste.
     async envoieFichier(fichier, fiche, avance) {

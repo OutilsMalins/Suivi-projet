@@ -27,7 +27,7 @@ const ONGLETS = {
   },
   rendezvous: {
     nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
-    aide: 'L’appli n’envoie pas de rappel : notez aussi le rendez-vous dans l’agenda de votre téléphone.',
+    aide: 'Si vous changez une date, les démarches et les questions prévues ce jour-là suivent. L’appli n’envoie pas de rappel : notez aussi le rendez-vous dans l’agenda de votre téléphone.',
     champs: [
       ['nom', 'Avec qui', 'texte'], ['objet', 'Objet', 'long'], ['qui', 'Qui y va', 'choix'],
       ['statut', 'Statut', 'statut'], ['date', 'Date', 'date'], ['heure', 'Heure', 'heure'],
@@ -414,6 +414,60 @@ function brancherLignes(z, o) {
   });
 }
 
+/* ---------- Un rendez-vous change de date : ce qui est prévu ce jour-là suit ---------- */
+// Champs où la date peut être écrite en toutes lettres (« Le 17 janvier »). La bibliothèque, les décisions
+// et « Ce qu'on sait déjà » n'y sont pas : ce sont des faits datés, ils ne doivent pas bouger.
+const SUIVENT = { demarches: ['nom', 'etape', 'remarque'], questions: ['nom', 'echeance'], brouillons: ['manque'] };
+const enLettres = iso => {
+  const [a, m, j] = iso.split('-').map(Number), d = new Date(a, m - 1, j);
+  return { a, j, mois: d.toLocaleDateString('fr-FR', { month: 'long' }), semaine: d.toLocaleDateString('fr-FR', { weekday: 'long' }) };
+};
+function remplaceDate(texte, avant, apres) {
+  const x = enLettres(avant), y = enLettres(apres);
+  const motif = new RegExp(`(^|[^\\d])((?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) )?${x.j === 1 ? '1(?:er)?' : x.j} ${x.mois}(?![a-zà-ÿ])(?: (\\d{4}))?`, 'gi');
+  return String(texte).replace(motif, (tout, debut, semaine, annee) => {
+    if (annee && Number(annee) !== x.a) return tout;
+    const s = semaine ? (semaine[0] === semaine[0].toUpperCase() ? y.semaine[0].toUpperCase() + y.semaine.slice(1) : y.semaine) + ' ' : '';
+    return `${debut}${s}${y.j === 1 ? '1er' : y.j} ${y.mois}${annee || x.a !== y.a ? ' ' + y.a : ''}`;
+  });
+}
+// Renvoie les lignes à modifier : [{coll, id, champs, avant}]
+function lignesLiees(avant, apres) {
+  const l = [];
+  const note = (coll, x, champs) => {
+    const ks = Object.keys(champs);
+    if (ks.length) l.push({ coll, id: x.id, champs, avant: Object.fromEntries(ks.map(k => [k, x[k]])) });
+  };
+  Object.keys(SUIVENT).forEach(coll => D(coll).forEach(x => {
+    const champs = {};
+    SUIVENT[coll].forEach(k => { const n = remplaceDate(x[k] || '', avant, apres); if (n !== (x[k] || '')) champs[k] = n; });
+    if (coll === 'demarches' && x.pourLe === avant) champs.pourLe = apres;
+    note(coll, x, champs);
+  }));
+  const r = reglages(), listes = {};
+  ['etapes', 'echeances'].forEach(k => {
+    const n = (r[k] || []).map(t => remplaceDate(t, avant, apres));
+    if (n.some((t, i) => t !== r[k][i])) listes[k] = n;
+  });
+  if (r.id) note('reglages', r, listes);
+  return l;
+}
+// Enregistre le rendez-vous et tout ce qui le suit en une seule fois : tout passe, ou rien.
+function deplacerRendezvous(x, champs) {
+  const fini = s => ['Fait', 'Annulé'].includes(s), jour = dateFr(x.date, true);
+  const autre = D('rendezvous').some(r => r.id !== x.id && r.date === x.date && !fini(r.statut));
+  const suite = fini(champs.statut || x.statut) || autre ? [] : lignesLiees(x.date, champs.date);
+  const signe = l => l.map(i => ({ coll: i.coll, id: i.id, champs: i.coll === 'reglages' ? i.champs : Object.assign({}, i.champs, signature()) }));
+  const moi = { coll: 'rendezvous', id: x.id, champs, avant: Object.fromEntries(Object.keys(champs).map(k => [k, x[k] || ''])) };
+  const tout = [moi].concat(suite), nb = c => suite.filter(i => i.coll === c).length;
+  const bouts = [nb('demarches') && pluriel(nb('demarches'), 'démarche', 'démarches'), nb('questions') && pluriel(nb('questions'), 'question', 'questions'),
+    nb('brouillons') && pluriel(nb('brouillons'), 'outil', 'outils')].filter(Boolean);
+  const texte = autre && lignesLiees(x.date, champs.date).length ? `Enregistré. Un autre rendez-vous est prévu le ${jour} : le reste n’a pas été déplacé.`
+    : bouts.length ? `Enregistré. Nouvelle date aussi pour ${bouts.join(', ').replace(/, ([^,]*)$/, ' et $1')}.` : 'Enregistré.';
+  enregistre(B.modifieTout(signe(tout)).then(() => dire(texte, 'Annuler', () =>
+    enregistre(B.modifieTout(signe(tout.map(i => Object.assign({}, i, { champs: i.avant })))), 'Anciennes dates remises.'))));
+}
+
 /* ---------- Fiche : ajouter, modifier ---------- */
 function ouvrir(o, x) {
   const c = ONGLETS[o], neuf = !x;
@@ -460,7 +514,8 @@ function ouvrir(o, x) {
       // Seuls les champs changés partent : si deux personnes modifient la même fiche, rien ne s'écrase pour rien.
       const avant = JSON.parse(depart), ch = {};
       Object.keys(v).forEach(k => { if (v[k] !== avant[k]) ch[k] = v[k]; });
-      if (Object.keys(ch).length) enregistre(B.modifie(o, x.id, Object.assign(ch, signature())), 'Enregistré.');
+      if (o === 'rendezvous' && ch.date && avant.date) deplacerRendezvous(Object.assign({}, x, avant), ch);
+      else if (Object.keys(ch).length) enregistre(B.modifie(o, x.id, Object.assign(ch, signature())), 'Enregistré.');
     }
     fiche.close();
   };
