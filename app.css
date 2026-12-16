@@ -111,6 +111,13 @@ button.corps:hover b { text-decoration: underline; }
 #envoi { margin-top: 12px; }
 progress { width: 100%; accent-color: var(--action); }
 #listeF .petit { margin-top: 12px; }
+.corbeille { margin-top: 28px; }
+.corbeille summary { min-height: 44px; padding: 10px 0; font-weight: 650; color: var(--action); cursor: pointer; }
+.corbeille .lignes { border-top: 3px solid var(--trait); }
+.corbeille .corps b { color: var(--encre-2); }
+.sous-titre { font-size: 17px; margin: 18px 0 8px; }
+#auto { display: grid; gap: 10px; justify-items: start; }
+#auto label { width: min(360px, 100%); }
 
 /* Fiche */
 dialog { width: min(600px, 100%); max-width: none; max-height: 94dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 14px 14px 0 0; background: var(--feuille); color: inherit; overflow: hidden; }

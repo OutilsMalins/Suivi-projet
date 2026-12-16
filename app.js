@@ -119,7 +119,7 @@ function enregistre(promesse, ok) {
 }
 
 /* ---------- État ---------- */
-const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null };
+const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {} };
 COLLS.forEach(c => { etat.donnees[c] = []; });
 const D = c => etat.donnees[c];
 const reglages = () => D('reglages').find(r => r.id === 'app') || {};
@@ -218,6 +218,10 @@ function demarrer() {
   arreter();
   const voulu = location.hash.slice(1);
   etat.onglet = ORDRE.includes(voulu) || voulu === 'equipe' ? voulu : 'accueil';
+  // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
+  const vu = 'vu_' + etat.qui.mail;
+  etat.depuis = Number(retenir(vu)) || Date.now() - 7 * 864e5; retenir(vu, String(Date.now()));
+  etat.copie = {};
   cadre();
   etat.arrets = COLLS.map(c => B.ecoute(c, liste => {
     etat.donnees[c] = liste.sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
@@ -227,6 +231,7 @@ function demarrer() {
       if (m) etat.moi = m;
     }
     actualiser(c);
+    copieAuto();
   }, e => {
     if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
   }));
@@ -295,6 +300,7 @@ function pageAccueil() {
   const gens = options('demarches', 'qui').filter(q => dem.some(d => d.qui === q) || prenoms().includes(q));
 
   p.innerHTML = `
+    ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
     ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour que les autres sachent qui a noté quoi<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
       <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
@@ -311,6 +317,7 @@ function pageAccueil() {
       <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
       <a href="#brouillons"><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></a>
     </section>
+    ${blocChangements()}
     <section><h2>Mes démarches</h2>
       ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
         : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
@@ -321,9 +328,45 @@ function pageAccueil() {
       </tbody></table></section>`}`;
   const fn = $('#fNom'); if (fn) fn.onsubmit = ev => { ev.preventDefault(); enregistre(B.modifie('membres', etat.qui.mail, { nom: fn.nom.value.trim() }), 'Prénom enregistré.'); };
   const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
+  const au = $('#autoriser'); if (au) au.onclick = copieAvecAccord;
+  p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => {
+    const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);
+    if (x) ouvrir(o, x); else location.hash = o;
+  }; });
   const t = $('#toutes'); if (t) t.onclick = () => allerQui(monNom());
   p.querySelectorAll('[data-qui]').forEach(b => { b.onclick = () => allerQui(b.dataset.qui); });
   brancherLignes(p, 'demarches');
+}
+/* Ce que les autres ont changé ces 7 derniers jours (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
+const UN = { demarches: 'la démarche', rendezvous: 'le rendez-vous', questions: 'la question', bibliotheque: 'l’info', brouillons: 'l’outil', fichiers: 'le fichier' };
+const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'outils', fichiers: 'fichiers' };
+function changements() {
+  const moi = monNom(), depuis = Date.now() - 7 * 864e5, l = [];
+  Object.keys(ONGLETS).forEach(o => D(o).forEach(x => {
+    if (x.majLe > depuis && x.majPar && x.majPar !== moi)
+      l.push({ le: x.majLe, par: x.majPar, verbe: Math.abs(x.majLe - (x.ordre || 0)) < 60000 ? 'a ajouté' : 'a modifié', nom: x.nom, o, id: x.id });
+  }));
+  D('fichiers').forEach(f => {
+    const c = f.corbeille;
+    if (c && c.le > depuis && c.par !== moi) l.push({ le: c.le, par: c.par, verbe: 'a mis à la corbeille', nom: f.nom, o: 'fichiers' });
+    else if (!c && f.le > depuis && f.par && f.par !== moi) l.push({ le: f.le, par: f.par, verbe: f.avant ? 'a remplacé' : 'a envoyé', nom: f.nom, o: 'fichiers' });
+  });
+  // Ce qu'une personne a fait d'un coup (par exemple un rendez-vous déplacé et tout ce qui le suit) tient en une ligne.
+  const groupes = [];
+  l.sort((a, b) => b.le - a.le).forEach(c => {
+    const g = groupes.find(x => x.par === c.par && x.verbe === c.verbe && x.o === c.o && x.plusAncien - c.le < 120000);
+    if (g) { g.noms.push(c.nom); g.plusAncien = c.le; } else groupes.push(Object.assign(c, { noms: [c.nom], plusAncien: c.le }));
+  });
+  return groupes;
+}
+function blocChangements() {
+  const l = changements(), max = 8;
+  const titre = c => c.noms.length === 1 ? c.nom : (c.noms.length <= 3 ? c.noms.slice(0, -1).join(', ') + ' et ' + c.noms[c.noms.length - 1] : c.noms.slice(0, 2).join(', ') + ` et ${c.noms.length - 2} autres`);
+  return `<section id="changements"><h2>Ce qui a changé</h2><p class="petit">Par les autres, ces 7 derniers jours.</p>
+    ${l.length ? `<ul class="lignes">${l.slice(0, max).map(c => `<li class="ligne"><button class="corps" data-va="${c.o}" data-id="${c.noms.length === 1 ? ech(c.id || '') : ''}"><b>${ech(titre(c))}</b>
+      <span class="infos"><span><span class="qui">${ech(c.par)}</span> ${c.verbe} ${c.noms.length === 1 ? UN[c.o] : c.noms.length + ' ' + DES[c.o]}</span><span>${quand(c.le)}</span>${c.le > etat.depuis ? '<span class="pastille jaune">Nouveau</span>' : ''}</span></button></li>`).join('')}</ul>
+      ${l.length > max ? `<p class="petit">Et ${pluriel(l.length - max, 'autre changement', 'autres changements')}.</p>` : ''}`
+    : '<p class="vide">Rien de nouveau.</p>'}</section>`;
 }
 function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
 
@@ -592,17 +635,30 @@ async function remplacer(f, g) {
   } catch (e) { dire(messageErreur(e)); }
   etat.envoi = null; dessinerEnvoi();
 }
+/* Corbeille : un fichier supprimé y reste 30 jours, puis il est effacé pour de bon par le premier appareil qui ouvre l'onglet. */
+const JOURS_CORBEILLE = 30, effaces = {};
 function listeFichiers() {
   const z = $('#listeF'); if (!z) return;
   if (!etat.charge.fichiers) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
-  const l = D('fichiers');
-  z.innerHTML = l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
+  const tout = D('fichiers'), l = tout.filter(f => !f.corbeille);
+  const jetes = tout.filter(f => f.corbeille).sort((a, b) => b.corbeille.le - a.corbeille.le);
+  jetes.filter(f => Date.now() - f.corbeille.le > JOURS_CORBEILLE * 864e5 && !effaces[f.id]).forEach(f => {
+    effaces[f.id] = true; B.supprimeFichier(f).catch(() => { delete effaces[f.id]; });
+  });
+  const place = `<p class="petit">${taille(tout.reduce((s, f) => s + f.taille + (f.avant ? f.avant.taille : 0), 0))} utilisés sur 1 Go gratuit${jetes.length ? ', corbeille comprise' : ''}.</p>`;
+  const corbeille = jetes.length ? `<details class="corbeille" id="corbeille"${etat.corbeilleOuverte ? ' open' : ''}><summary>Corbeille (${jetes.length})</summary>
+      <p class="petit">Les fichiers supprimés restent ici ${JOURS_CORBEILLE} jours, puis ils sont effacés pour de bon.</p>
+      <ul class="lignes">${jetes.map(f => `<li class="ligne"><div class="corps"><b>${ech(f.nom)}</b>
+        <span class="infos"><span>${taille(f.taille)}</span><span>Supprimé par ${ech(f.corbeille.par)}, ${quand(f.corbeille.le)}</span></span></div>
+        <p class="actions"><button class="lien" data-remettre="${ech(f.id)}">Remettre</button><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien danger" data-effacer="${ech(f.id)}">Supprimer pour de bon</button></p></li>`).join('')}</ul></details>` : '';
+  z.innerHTML = (l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
       <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span></span></button>
       ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
       <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
-      <p class="petit">${taille(l.reduce((s, f) => s + f.taille + (f.avant ? f.avant.taille : 0), 0))} utilisés sur 1 Go gratuit.</p>`
-    : '<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>';
-  const trouve = id => l.find(f => f.id === id);
+      ${place}`
+    : `<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>${jetes.length ? place : ''}`) + corbeille;
+  const trouve = id => tout.find(f => f.id === id);
+  const cb = $('#corbeille'); if (cb) cb.ontoggle = () => { etat.corbeilleOuverte = cb.open; };
   z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => prendre(trouve(b.dataset.prendre)); });
   z.querySelectorAll('[data-remplacer]').forEach(b => { b.onclick = () => {
     const c = $('#choixR'), id = b.dataset.remplacer;
@@ -622,8 +678,14 @@ function listeFichiers() {
     if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim() }), 'Note enregistrée.');
   }; });
   z.querySelectorAll('[data-oter]').forEach(b => { b.onclick = () => {
-    const f = trouve(b.dataset.oter);
-    if (confirm(`Supprimer « ${f.nom} » pour toute l’équipe ? On ne pourra pas le récupérer.`)) enregistre(B.supprimeFichier(f), 'Fichier supprimé.');
+    const f = trouve(b.dataset.oter), jete = c => B.modifie('fichiers', f.id, { corbeille: c });
+    enregistre(jete({ par: monNom(), le: Date.now() }));
+    if (navigator.onLine) dire('Fichier mis à la corbeille.', 'Annuler', () => enregistre(jete(null), 'Fichier remis.'));
+  }; });
+  z.querySelectorAll('[data-remettre]').forEach(b => { b.onclick = () => enregistre(B.modifie('fichiers', b.dataset.remettre, { corbeille: null }), 'Fichier remis.'); });
+  z.querySelectorAll('[data-effacer]').forEach(b => { b.onclick = () => {
+    const f = trouve(b.dataset.effacer);
+    if (confirm(`Supprimer « ${f.nom} » pour de bon ? On ne pourra plus le récupérer.`)) enregistre(B.supprimeFichier(f), 'Fichier supprimé pour de bon.');
   }; });
 }
 async function prendre(f) {
@@ -658,11 +720,12 @@ function pageEquipe() {
       <form id="fInvite"><label>Prénom<input name="nom" required maxlength="30"></label><label>Adresse mail<input name="mail" type="email" required></label>
       <button class="plein">Inviter comme éditeur</button></form>
       <p class="petit">Un éditeur peut tout lire, ajouter, modifier et supprimer. Il crée son compte avec cette adresse mail.</p></section>` : ''}
-    <section><h2>Copie de secours</h2>
-      <p>Téléchargez de temps en temps une copie de tous les onglets. Les fichiers envoyés ne sont pas dedans.</p>
-      <p class="actions"><button class="lien" id="copie">Télécharger la copie</button>${chef ? '<label class="lien">Importer une copie<input type="file" id="import" accept=".json,application/json" hidden></label>' : ''}</p></section>
+    ${chef ? `<section><h2>Copie de secours</h2>
+      <p>Une copie de tous les onglets, que vous seul voyez ici. Les fichiers envoyés ne sont pas dedans.</p>
+      <p class="actions"><button class="lien" id="copie">Télécharger la copie</button><label class="lien">Importer une copie<input type="file" id="import" accept=".json,application/json" hidden></label></p>
+      <h3 class="sous-titre">Copie automatique</h3><div id="auto"></div></section>` : ''}
     <section><h2>Mon compte</h2><p>Connecté avec ${ech(etat.qui.mail)}.</p><p class="actions"><button class="lien" id="sortir">Me déconnecter</button></p></section>`;
-  $('#copie').onclick = sauvegarder;
+  if ($('#copie')) { $('#copie').onclick = sauvegarder; dessinerAuto(); }
   $('#sortir').onclick = () => { history.replaceState(null, '', location.pathname); B.deconnexion(); };
   const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
   const f = $('#fInvite');
@@ -689,10 +752,106 @@ function invitation(m, nom) {
 
 /* ---------- Copie de secours ---------- */
 const A_COPIER = Object.keys(ONGLETS).concat(['reglages']);
-function sauvegarder() {
+function contenuCopie() {
   const onglets = {};
   A_COPIER.forEach(c => { onglets[c] = D(c); });
-  remettre(new Blob([JSON.stringify({ appli: 'suivi-projet', version: 1, le: new Date().toISOString(), onglets }, null, 1)], { type: 'application/json' }), `suivi-projet-${aujourdhui()}.json`);
+  return JSON.stringify({ appli: 'suivi-projet', version: 1, le: new Date().toISOString(), onglets }, null, 1);
+}
+function sauvegarder() {
+  remettre(new Blob([contenuCopie()], { type: 'application/json' }), `suivi-projet-${aujourdhui()}.json`);
+}
+
+/* Copie automatique, pour le créateur, sur un ordinateur avec Chrome ou Edge : quand l'appli s'ouvre,
+   elle écrit la copie dans un dossier choisi une fois. Le navigateur se souvient du dossier, sur cet ordinateur seulement. */
+const NOM_COPIE = 'copie-suivi.json', NOM_AVANT = 'copie-suivi-avant.json';
+const FREQUENCES = { ouverture: 'À chaque ouverture de l’appli', jour: 'Une fois par jour', semaine: 'Une fois par semaine' };
+const copieAutoPossible = () => 'showDirectoryPicker' in window && 'indexedDB' in window;
+function rangement(mode, f) {
+  return new Promise((ok, ko) => {
+    const r = indexedDB.open('suivi-projet', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('dossiers');
+    r.onerror = () => ko(r.error);
+    r.onsuccess = () => {
+      const t = r.result.transaction('dossiers', mode), q = f(t.objectStore('dossiers'));
+      t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = () => ko(t.error);
+    };
+  });
+}
+const dossierLu = () => rangement('readonly', s => s.get(etat.qui.mail)).catch(() => null);
+const dossierGarde = d => rangement('readwrite', s => d ? s.put(d, etat.qui.mail) : s.delete(etat.qui.mail));
+function reglageAuto(v) {
+  const k = 'copie_' + etat.qui.mail;
+  if (v !== undefined) return retenir(k, JSON.stringify(v));
+  try { return JSON.parse(retenir(k)) || {}; } catch (e) { return {}; }
+}
+async function ecrisFichierLocal(dossier, nom, texte) {
+  const w = await (await dossier.getFileHandle(nom, { create: true })).createWritable();
+  await w.write(texte); await w.close();
+}
+async function ecrisCopie(dossier) {
+  // La copie d'un jour précédent est gardée à part : si la nouvelle est mauvaise, il reste celle-là.
+  try {
+    const ancienne = await (await dossier.getFileHandle(NOM_COPIE)).getFile();
+    if (jourISO(new Date(ancienne.lastModified)) !== aujourdhui()) await ecrisFichierLocal(dossier, NOM_AVANT, await ancienne.text());
+  } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+  await ecrisFichierLocal(dossier, NOM_COPIE, contenuCopie());
+  reglageAuto(Object.assign(reglageAuto(), { derniere: Date.now() }));
+  etat.copie = { faite: true };
+}
+function copieDue() {
+  const r = reglageAuto();
+  if (!r.frequence) return false;
+  if (!r.derniere || r.frequence === 'ouverture') return true;
+  if (r.frequence === 'jour') return jourISO(new Date(r.derniere)) !== aujourdhui();
+  return Date.now() - r.derniere > 6.5 * 864e5;
+}
+// Appelée à chaque arrivée de données : n'agit qu'une fois par ouverture, quand tous les onglets sont chargés.
+async function copieAuto() {
+  if (!etat.moi || etat.moi.role !== 'createur' || !copieAutoPossible() || etat.copie.essayee || !A_COPIER.every(c => etat.charge[c])) return;
+  etat.copie.essayee = true;
+  if (!copieDue() || !A_COPIER.some(c => D(c).length)) return;
+  try {
+    const d = await dossierLu();
+    if (!d) return;
+    if (await d.queryPermission({ mode: 'readwrite' }) !== 'granted') { etat.copie.attente = { nom: d.name || 'choisi' }; if (etat.onglet === 'accueil') pageAccueil(); return; }
+    await ecrisCopie(d); dire(`Copie de secours enregistrée dans « ${d.name || 'choisi'} ».`);
+  } catch (e) { dire('Copie de secours automatique impossible : ' + messageErreur(e)); }
+  if (etat.onglet === 'equipe') dessinerAuto();
+}
+// Après un clic : le navigateur peut alors demander l'accord pour écrire dans le dossier.
+async function copieAvecAccord() {
+  try {
+    const d = await dossierLu();
+    if (!d) return dire('Aucun dossier choisi. Allez dans Équipe et compte.');
+    if (await d.requestPermission({ mode: 'readwrite' }) !== 'granted') return dire('Sans votre accord, la copie ne peut pas être enregistrée.');
+    await ecrisCopie(d); dire(`Copie de secours enregistrée dans « ${d.name || 'choisi'} ».`);
+  } catch (e) { dire('Copie impossible : ' + messageErreur(e)); }
+  if (etat.onglet === 'accueil') pageAccueil(); else if (etat.onglet === 'equipe') dessinerAuto();
+}
+async function dessinerAuto() {
+  const z = $('#auto'); if (!z) return;
+  if (!copieAutoPossible()) { z.innerHTML = '<p class="petit">Elle marche sur ordinateur, avec Chrome ou Edge. Sur cet appareil, utilisez « Télécharger la copie ».</p>'; return; }
+  const d = await dossierLu(), r = reglageAuto();
+  if (!$('#auto')) return;
+  z.innerHTML = !d ? `<p>Quand vous ouvrez l’appli sur cet ordinateur, elle enregistre la copie toute seule dans un dossier de votre choix.</p>
+      <p class="actions"><button class="plein" id="choisirDossier">Choisir le dossier</button></p>`
+    : `<p>Dossier : <b>${ech(d.name || 'choisi')}</b>. Dernière copie : ${r.derniere ? quand(r.derniere) : 'pas encore faite'}.</p>
+      <label>Quand faire la copie<select id="frequence">${Object.entries(FREQUENCES).map(([k, v]) => `<option value="${k}"${k === r.frequence ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <p class="actions"><button class="lien" id="copieMaintenant">Faire la copie maintenant</button><button class="lien" id="choisirDossier">Changer de dossier</button><button class="lien danger" id="arreterAuto">Arrêter la copie automatique</button></p>
+      <p class="petit">Le fichier « ${NOM_COPIE} » est remplacé à chaque copie. Celui d’un jour précédent est gardé sous le nom « ${NOM_AVANT} ». La copie se fait seulement quand l’appli est ouverte sur cet ordinateur.</p>`;
+  $('#choisirDossier').onclick = async () => {
+    try {
+      const n = await showDirectoryPicker({ id: 'copie-suivi', mode: 'readwrite' });
+      await dossierGarde(n);
+      if (!reglageAuto().frequence) reglageAuto({ frequence: 'jour' });
+      await ecrisCopie(n); dire(`Copie de secours enregistrée dans « ${n.name || 'choisi'} ».`);
+    } catch (e) { if (e.name !== 'AbortError') dire('Ce dossier ne peut pas être utilisé : ' + messageErreur(e)); }
+    dessinerAuto();
+  };
+  if (!d) return;
+  $('#frequence').onchange = ev => { reglageAuto(Object.assign(reglageAuto(), { frequence: ev.target.value })); dire('Réglage enregistré.'); };
+  $('#copieMaintenant').onclick = copieAvecAccord;
+  $('#arreterAuto').onclick = async () => { await dossierGarde(null); reglageAuto({}); dire('Copie automatique arrêtée.'); dessinerAuto(); };
 }
 async function importer(f) {
   if (!f) return;

@@ -32,5 +32,7 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
 - Pas de rappel ni de notification.
+- Fichiers supprimés : ils restent 30 jours dans la corbeille de l'onglet Fichiers.
+- Copie de secours : réservée au créateur. La copie automatique marche sur ordinateur avec Chrome ou Edge, seulement quand l'appli est ouverte ; le dossier choisi est retenu par le navigateur de cet ordinateur.
 - L'appli n'envoie pas l'invitation elle-même : elle prépare le message.
 - Les règles d'accès ont été vérifiées pour leur écriture, pas encore sur un vrai projet Firebase.

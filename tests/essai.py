@@ -97,12 +97,39 @@ with sync_playwright() as p:
     change(b'version 2'); ok('fichier remplacé, même nom', lu() == b'version 2' and fiche()['nom'] == 'essai été.pdf' and fiche()['avant']['taille'] == 2_000_000)
     g.click(f'[data-avant="{ident}"]'); att('Version d’avant remise'); g.wait_for_timeout(80); ok('version d’avant remise', lu() == contenu)
     g.click(f'[data-renommer="{ident}"]'); att('Fichier renommé'); ok('fichier renommé, type gardé', fiche()['nom'] == 'Note de test.pdf')
-    g.locator('[data-oter]').first.click(); g.wait_for_timeout(100); g.locator('[data-oter]').first.click(); g.wait_for_timeout(150); ok('fichiers supprimés avec leurs morceaux', not [k for k in g.evaluate('FAUX.docs()') if k.startswith('fichiers/')])
+    # corbeille : supprimer, annuler, remettre, effacer pour de bon, effacement après 30 jours
+    g.click(f'[data-oter="{ident}"]'); att('mis à la corbeille'); g.wait_for_timeout(80)
+    ok('supprimé = mis à la corbeille, rien d’effacé', fiche()['corbeille']['par'] == 'Basile' and 'Corbeille (1)' in g.inner_text('#listeF') and not g.query_selector(f'[data-remplacer="{ident}"]'))
+    g.click('#avis button'); g.wait_for_timeout(100); ok('annuler sort de la corbeille', not fiche().get('corbeille') and 'Corbeille' not in g.inner_text('#listeF'))
+    g.click(f'[data-oter="{ident}"]'); g.wait_for_timeout(100); g.click('#corbeille summary'); g.click(f'[data-remettre="{ident}"]'); att('Fichier remis'); g.wait_for_timeout(80); ok('remettre depuis la corbeille', not fiche().get('corbeille') and lu() == contenu)
+    g.locator('[data-oter]').first.click(); g.wait_for_timeout(100); g.locator('[data-oter]').first.click(); g.wait_for_timeout(100)
+    ok('deux fichiers dans la corbeille, morceaux gardés', 'Corbeille (2)' in g.inner_text('#listeF') and [k for k in g.evaluate('FAUX.docs()') if '/morceaux/' in k])
+    if not g.query_selector('#corbeille[open]'): g.click('#corbeille summary')
+    g.locator('[data-effacer]').first.click(); g.wait_for_timeout(150); ok('supprimer pour de bon', len(docs('fichiers')) == 1)
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){if(/^fichiers\/[^/]+$/.test(k)){const d=JSON.parse(e.docs[k]);d.corbeille.le-=31*864e5;e.docs[k]=JSON.stringify(d)}}localStorage.faux=JSON.stringify(e);FAUX.relance()}")
+    g.wait_for_timeout(200); ok('après 30 jours : effacé avec ses morceaux', not [k for k in g.evaluate('FAUX.docs()') if k.startswith('fichiers/')])
 
-    # copie de secours, puis retrait de Basile pendant qu'il est connecté
+    # la copie de secours est pour le créateur seulement
+    aller('equipe'); ok('un éditeur ne voit pas la copie de secours', not g.query_selector('#copie') and not g.query_selector('#auto'))
+
+    # Alix revient : elle voit ce que Basile a changé, et la copie de secours
+    sortir(); compte('alix@test.fr', False); att('Ce qui a changé'); t = g.inner_text('#changements')
+    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a ajouté la démarche', 'Tâche test', 'Basile a ajouté la question', 'Quel nom ?', 'Basile a modifié 19 questions', 'Démarche inventée 3, Démarche inventée 4 et', 'Nouveau')))
+    g.click('#changements button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
     aller('equipe')
     with g.expect_download() as dl: g.click('#copie')
     j = json.load(open(dl.value.path())); ok('copie de secours complète', len(j['onglets']['demarches']) == 37 and len(j['onglets']['questions']) == 24)
+    # copie automatique : le dossier de l'ordinateur est imité par l'espace privé du navigateur
+    lis_copie = lambda n='copie-suivi.json': g.evaluate("async n=>{try{const d=await navigator.storage.getDirectory();return await (await (await d.getFileHandle(n)).getFile()).text()}catch(e){return null}}", n)
+    g.evaluate("window.showDirectoryPicker = () => navigator.storage.getDirectory()"); aller('accueil'); aller('equipe'); g.click('#choisirDossier'); att('Copie de secours enregistrée'); g.wait_for_selector('#frequence')
+    c1 = json.loads(lis_copie()); ok('copie automatique : écrite dans le dossier choisi, une fois par jour', len(c1['onglets']['demarches']) == 37 and g.input_value('#frequence') == 'jour')
+    aller('accueil'); g.reload(); att('1 sur 37'); g.wait_for_timeout(300); ok('une fois par jour : pas de deuxième copie le même jour', json.loads(lis_copie())['le'] == c1['le'])
+    aller('equipe'); g.select_option('#frequence', 'ouverture'); aller('accueil'); g.reload(); att('Copie de secours enregistrée'); ok('à chaque ouverture : copie refaite', json.loads(lis_copie())['le'] != c1['le'] and lis_copie('copie-suivi-avant.json') is None)
+    c2 = lis_copie(); aller('equipe'); g.wait_for_selector('#arreterAuto'); g.click('#arreterAuto'); att('Copie automatique arrêtée'); aller('accueil'); g.reload(); att('1 sur 37'); g.wait_for_timeout(300)
+    aller('equipe'); g.wait_for_selector('#choisirDossier'); ok('copie automatique arrêtée : plus de copie', lis_copie() == c2 and 'Choisir le dossier' in g.inner_text('#auto'))
+
+    # retrait de Basile pendant qu'il est connecté
+    sortir(); compte('basile@test.fr', False); att('1 sur 37')
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);delete e.docs['membres/basile@test.fr'];localStorage.faux=JSON.stringify(e);FAUX.relance()}"); att('Pas encore d’invitation'); ok('personne retirée : accès coupé tout de suite', True)
     ok('aucune erreur dans la page', not erreurs) if not erreurs else (print(erreurs), sys.exit(1))
     print(n, 'vérifications réussies'); b.close()
