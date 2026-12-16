@@ -24,6 +24,7 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 | `config.js` | identité du projet Firebase (pas secrète) |
 | `firestore.rules` | qui a le droit de lire et d'écrire (à publier dans la console) |
 | `lib/` | bibliothèque Firebase 13.5.1 |
+| `lib/jspdf.umd.min.js` | jsPDF 4.2.1 (licence MIT), chargé seulement à l'export d'un tableau en PDF |
 | `outils/` | aperçu en un seul fichier, sans compte |
 | `outils/version.py` | à lancer avant chaque envoi : oblige les navigateurs à prendre les nouveaux fichiers |
 | `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |

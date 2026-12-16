@@ -990,11 +990,11 @@ function pageTableau(id) {
   if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   if (!t) { p.innerHTML = '<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p><p class="vide">Ce tableau n’existe plus.</p>'; return; }
   p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
-    <div class="titre"><h2>${ech(t.nom)}</h2><span class="fiche-choix">${t.cases ? '<button class="lien" id="reglerTableau">Modifier le tableau</button>' : ''}<button class="plein" id="imprimerTableau">Imprimer ou enregistrer en PDF</button></span></div>
+    <div class="titre"><h2>${ech(t.nom)}</h2><span class="fiche-choix">${t.cases ? '<button class="lien" id="reglerTableau">Modifier le tableau</button>' : ''}<button class="plein" id="exporterTableau">Exporter en PDF</button></span></div>
     <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, et touche « D’accord » sur celles qu’il veut garder.</p>
     <div class="cases" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees"><h3>${ech(nom)}</h3>${q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
       <form data-ajoute="${ech(k)}"><input name="texte" maxlength="600" placeholder="Une idée" aria-label="Ajouter une idée : ${ech(nom)}" autocomplete="off"><button class="lien">Ajouter</button></form></section>`).join('')}</div>`;
-  $('#imprimerTableau').onclick = () => imprimer(`<h1>${ech(t.nom)}</h1>${t.blocs.map(([k, nom]) => `<h2>${ech(nom)}</h2>${idees(id, k).length ? `<ul>${idees(id, k).map(x => `<li>${ech(x.nom)}${accords(x) ? ` (${accords(x)} d’accord)` : ''}</li>`).join('')}</ul>` : '<p>—</p>'}`).join('')}`, `${t.nom} ${aujourdhui()}`);
+  $('#exporterTableau').onclick = ev => exporterTableau(id, ev.currentTarget);
   if ($('#reglerTableau')) $('#reglerTableau').onclick = () => ouvrirTableau(tableauxPerso().find(x => x.id === id));
   p.querySelectorAll('[data-ajoute]').forEach(f => { f.onsubmit = ev => {
     ev.preventDefault();
@@ -1022,6 +1022,50 @@ function dessinerIdees(id) {
     if (navigator.onLine) dire('Idée supprimée.', 'Annuler', () => enregistre(B.ecris('reglages', b.dataset.idee, x), 'Remise en place.'));
   }); });
 }
+/* Export d'un tableau en PDF : le fichier est fabriqué dans l'appli, puis téléchargé (ou partagé, sur iPhone). */
+let pdfCharge;
+const outilPdf = () => pdfCharge = pdfCharge || new Promise((ok, ko) => {
+  const s = document.createElement('script');
+  s.src = 'lib/jspdf.umd.min.js'; s.onload = () => ok(window.jspdf.jsPDF);
+  s.onerror = () => { pdfCharge = null; s.remove(); ko(new Error('Export impossible sans connexion internet. Réessayez dans un moment.')); };
+  document.head.append(s);
+});
+// Les polices d'un PDF simple n'ont pas tous les signes : les espaces spéciales sont remplacées, les émojis retirés.
+const pourPdf = t => String(t).replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/[^\n\x20-\x7e\u00a1-\u00ff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, '').replace(/ {2,}/g, ' ').trim();
+async function exporterTableau(id, bouton) {
+  const t = tableau(id);
+  bouton.disabled = true;
+  try {
+    const Pdf = await outilPdf(), d = new Pdf({ unit: 'mm', format: 'a4' }), g = 18, large = 210 - 2 * g, bas = 280;
+    let y = 24;
+    const place = h => { if (y + h > bas) { d.addPage(); y = 20; } };
+    const ecrit = (texte, taille, style, couleur, retrait, l) => {
+      d.setFont('helvetica', style).setFontSize(taille).setTextColor(...couleur);
+      const lignesT = d.splitTextToSize(pourPdf(texte), l || large - retrait), h = taille * 0.48;
+      lignesT.forEach(x => { place(h); d.text(x, g + retrait, y); y += h; });
+    };
+    d.setProperties({ title: pourPdf(t.nom) });
+    ecrit(t.nom, 20, 'bold', [14, 79, 69], 0); y += 1;
+    ecrit(`Le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 10, 'normal', [82, 101, 93], 0); y += 5;
+    t.blocs.forEach(([k, nom]) => {
+      const l = idees(id, k);
+      place(24);                               // un titre ne reste pas seul en bas de page
+      d.setDrawColor(255, 201, 51).setLineWidth(0.9).line(g, y - 5, g + large, y - 5); y += 1.5;
+      ecrit(nom, 13.5, 'bold', [14, 79, 69], 0); y += 1.5;
+      if (!l.length) { ecrit('Aucune idée pour le moment.', 10.5, 'italic', [82, 101, 93], 0); y += 1; }
+      l.forEach(x => {
+        place(7); d.setFillColor(14, 79, 69).circle(g + 1.6, y - 1.3, 0.75, 'F');
+        ecrit(x.nom + (accords(x) ? ` (${accords(x)} d’accord)` : ''), 11, 'normal', [20, 37, 31], 5); y += 1.6;
+      });
+      y += 6;
+    });
+    const n = d.getNumberOfPages();
+    if (n > 1) for (let i = 1; i <= n; i++) d.setPage(i).setFont('helvetica', 'normal').setFontSize(9).setTextColor(82, 101, 93).text(`Page ${i} sur ${n}`, 210 - g, 290, { align: 'right' });
+    remettre(d.output('blob'), `${t.nom} ${aujourdhui()}.pdf`.replace(/[\\/:*?"<>|]/g, ' '));
+  } catch (e) { dire(messageErreur(e)); }
+  bouton.disabled = false;
+}
+
 // Petite fiche d'un seul texte.
 function ouvrirTexte(titre, nom, depart, garder, supprimer, aide) {
   depart = depart || '';
