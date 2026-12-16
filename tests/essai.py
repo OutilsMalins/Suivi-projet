@@ -71,6 +71,12 @@ with sync_playwright() as p:
         aller(o); k = len(docs(o)); g.click('#ajouter'); g.fill('[name=nom]', x); g.click('#fFiche .fiche-pied .plein'); att(x, '#lignes'); ok(f'ajout dans {o}', len(docs(o)) == k + 1)
     aller('rendezvous'); ids = [k for k, v in docs('rendezvous').items() if v['nom'] == 'Banque'][0].split('/')[1]; g.click(f'[data-ouvre={ids}]'); g.fill('[name=date]', '2099-03-02'); g.fill('[name=heure]', '14:30'); g.click('#fFiche .fiche-pied .plein'); att('14 h 30'); ok('rendez-vous daté', True)
 
+    # un rendez-vous change de date : ce qui est prévu ce jour-là suit, et « Annuler » remet tout
+    avant = docs('rendezvous')['rendezvous/ren001']['date']; nb = lambda d: sum(v['pourLe'] == d for v in docs('demarches').values()); k = nb(avant)
+    g.click('[data-ouvre=ren001]'); g.fill('[name=date]', '2098-05-01'); g.click('#fFiche .fiche-pied .plein'); att('Nouvelle date aussi pour')
+    ok('date déplacée : les démarches suivent', k > 0 and nb(avant) == 0 and nb('2098-05-01') == k and '1er mai 2098' in docs('reglages')['reglages/app']['echeances'][0])
+    g.click('#avis button'); att('Anciennes dates remises'); ok('déplacement annulé', nb(avant) == k and '2098' not in json.dumps(docs('reglages')))
+
     # fichiers : 2 Mo = 3 morceaux
     contenu = bytes(i * 7 % 256 for i in range(2_000_000)); aller('fichiers')
     g.set_input_files('#choix', {'name': 'essai été.pdf', 'mimeType': 'application/pdf', 'buffer': contenu}); att('essai été.pdf', '#listeF')
