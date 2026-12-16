@@ -10,6 +10,26 @@
   const MORCEAU = 900 * 1024;           // un document Firestore ne dépasse pas 1 Mo
   const mail = () => auth.currentUser.email.toLowerCase();
 
+  const morceaux = id => db.collection('fichiers').doc(id).collection('morceaux');
+  const oteMorceaux = (lot, id, n) => { for (let i = 0; i < n; i++) lot.delete(morceaux(id).doc(String(i))); };
+  // Envoie les morceaux, puis appelle fin(nombre). Si quelque chose échoue, les morceaux déjà envoyés sont retirés.
+  async function range(id, fichier, avance, fin) {
+    const octets = new Uint8Array(await fichier.arrayBuffer());
+    const n = Math.max(1, Math.ceil(octets.length / MORCEAU));
+    let i = 0;
+    try {
+      for (; i < n; i++) {
+        const bout = octets.slice(i * MORCEAU, (i + 1) * MORCEAU);
+        await morceaux(id).doc(String(i)).set({ d: firebase.firestore.Blob.fromUint8Array(bout) });
+        avance((i + 1) / n);
+      }
+      await fin(n);
+    } catch (e) {
+      for (let k = 0; k <= Math.min(i, n - 1); k++) morceaux(id).doc(String(k)).delete().catch(() => {});
+      throw e;
+    }
+  }
+
   window.BASE = {
     tailleMax: 10 * 1024 * 1024,
 
@@ -68,27 +88,26 @@
 
     // Un fichier est rangé en morceaux. Sa fiche est écrite en dernier :
     // un envoi coupé en route n'apparaît donc jamais dans la liste.
-    async envoieFichier(fichier, fiche, avance) {
+    envoieFichier(fichier, fiche, avance) {
       const ref = db.collection('fichiers').doc();
-      const octets = new Uint8Array(await fichier.arrayBuffer());
-      const n = Math.max(1, Math.ceil(octets.length / MORCEAU));
-      let i = 0;
-      try {
-        for (; i < n; i++) {
-          const bout = octets.slice(i * MORCEAU, (i + 1) * MORCEAU);
-          await ref.collection('morceaux').doc(String(i)).set({ d: firebase.firestore.Blob.fromUint8Array(bout) });
-          avance((i + 1) / n);
-        }
-        await ref.set(Object.assign({}, fiche, { morceaux: n }));
-      } catch (e) {
-        for (let k = 0; k <= Math.min(i, n - 1); k++) ref.collection('morceaux').doc(String(k)).delete().catch(() => {});
-        throw e;
-      }
+      return range(ref.id, fichier, avance, n => ref.set(Object.assign({}, fiche, { morceaux: n })));
+    },
+    // Nouvelle version d'un fichier : ses morceaux vont ailleurs (« source »), la version d'avant est gardée (« avant »).
+    remplaceFichier(f, fichier, champs, avance) {
+      const ref = db.collection('fichiers').doc(f.id), source = db.collection('fichiers').doc().id;
+      return range(source, fichier, avance, async n => {
+        const d = await ref.get();
+        if (!d.exists || d.data().le !== f.le) throw new Error('Quelqu’un a changé ce fichier pendant votre envoi. Regardez sa version avant de recommencer.');
+        const lot = db.batch();
+        if (f.avant) oteMorceaux(lot, f.avant.source, f.avant.morceaux);
+        lot.update(ref, Object.assign({}, champs, { source, morceaux: n }));
+        await lot.commit();
+      });
     },
     async lisFichier(f, avance) {
       const bouts = [];
       for (let i = 0; i < f.morceaux; i++) {
-        const d = await db.collection('fichiers').doc(f.id).collection('morceaux').doc(String(i)).get();
+        const d = await morceaux(f.source || f.id).doc(String(i)).get();
         if (!d.exists) throw new Error('Ce fichier est incomplet. Demandez à la personne de le renvoyer.');
         bouts.push(d.data().d.toUint8Array());
         avance((i + 1) / f.morceaux);
@@ -96,9 +115,10 @@
       return new Blob(bouts, { type: f.type || 'application/octet-stream' });
     },
     async supprimeFichier(f) {
-      const lot = db.batch(), ref = db.collection('fichiers').doc(f.id);
-      for (let i = 0; i < f.morceaux; i++) lot.delete(ref.collection('morceaux').doc(String(i)));
-      lot.delete(ref);
+      const lot = db.batch();
+      oteMorceaux(lot, f.source || f.id, f.morceaux);
+      if (f.avant) oteMorceaux(lot, f.avant.source, f.avant.morceaux);
+      lot.delete(db.collection('fichiers').doc(f.id));
       await lot.commit();
     }
   };

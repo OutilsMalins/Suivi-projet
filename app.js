@@ -42,15 +42,15 @@ const ONGLETS = {
       ['contexte', 'Ce qu’on sait déjà', 'long']]
   },
   bibliotheque: {
-    nom: 'Bibliothèque', ajout: 'Ajouter à la bibliothèque', un: 'Élément', groupe: 'type', statut: 'fiabilite',
-    aide: 'Les chiffres, les règles et les sites utiles, pour ne pas les chercher deux fois.',
+    nom: 'Infos et liens', ajout: 'Ajouter une info ou un lien', un: 'Info ou lien', groupe: 'type', statut: 'fiabilite',
+    aide: 'Les sites utiles, les chiffres clés et les règles, avec leurs liens. Pour un document, utilisez l’onglet Fichiers.',
     champs: [
       ['nom', 'Nom', 'long'], ['type', 'Type', 'choix'], ['info', 'Ce qu’il faut savoir', 'long'],
       ['lien', 'Lien', 'texte'], ['fiabilite', 'Fiabilité', 'statut']]
   },
   brouillons: {
     nom: 'Brouillons', ajout: 'Ajouter un outil', un: 'Outil', statut: 'statut',
-    aide: 'Les outils à l’essai. Une fois validés à trois, notez-les dans la bibliothèque.',
+    aide: 'Les outils à l’essai. Une fois validés à trois, notez-les dans « Infos et liens ».',
     champs: [
       ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
       ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
@@ -59,7 +59,7 @@ const ONGLETS = {
 };
 const ORDRE = ['accueil', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
 const NOMS = { accueil: 'Accueil', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
-const TYPES = ['Document', 'Chiffre clé', 'Règle', 'Site utile', 'Contact', 'Outil validé'];
+const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
 
 /* ---------- Petits outils ---------- */
@@ -415,7 +415,7 @@ function brancherLignes(z, o) {
 }
 
 /* ---------- Un rendez-vous change de date : ce qui est prévu ce jour-là suit ---------- */
-// Champs où la date peut être écrite en toutes lettres (« Le 17 janvier »). La bibliothèque, les décisions
+// Champs où la date peut être écrite en toutes lettres (« Le 3 mars »). « Infos et liens », les décisions
 // et « Ce qu'on sait déjà » n'y sont pas : ce sont des faits datés, ils ne doivent pas bouger.
 const SUIVENT = { demarches: ['nom', 'etape', 'remarque'], questions: ['nom', 'echeance'], brouillons: ['manque'] };
 const enLettres = iso => {
@@ -534,6 +534,8 @@ function ouvrir(o, x) {
 function pageFichiers() {
   $('#page').innerHTML = `
     <div class="titre"><h2>Fichiers</h2></div>
+    <p class="aide">Toute l’équipe peut modifier un fichier : téléchargez-le, changez-le sur votre appareil, puis touchez « Remplacer » et choisissez la version modifiée.</p>
+    <input type="file" id="choixR" hidden>
     <label class="depot" id="depot"><input type="file" id="choix" multiple>
       <b>Choisir des fichiers</b><span>ou les glisser ici depuis un ordinateur. ${taille(B.tailleMax)} maximum par fichier.</span></label>
     <div id="envoi" role="status"></div><div id="listeF"></div>`;
@@ -555,7 +557,7 @@ async function envoyer(liste) {
   if (!navigator.onLine) return dire('Pas de connexion internet : l’envoi est impossible pour le moment.');
   let ok = 0; const rates = [];
   for (const f of liste) {
-    if (f.size > B.tailleMax) { rates.push(`${f.name} dépasse ${taille(B.tailleMax)} : déposez-le sur Google Drive et collez son lien dans la bibliothèque.`); continue; }
+    if (f.size > B.tailleMax) { rates.push(`${f.name} dépasse ${taille(B.tailleMax)} : déposez-le sur Google Drive et collez son lien dans « Infos et liens ».`); continue; }
     if (!f.size) { rates.push(`${f.name} est vide, ou c’est un dossier.`); continue; }
     etat.envoi = { nom: f.name, part: 0 }; dessinerEnvoi();
     try {
@@ -568,18 +570,53 @@ async function envoyer(liste) {
   if (rates.length) { const z = $('#envoi'); if (z) z.innerHTML = rates.map(r => `<p class="alerte">${ech(r)}</p>`).join(''); else dire(rates[0]); }
   if (ok) dire(ok > 1 ? ok + ' fichiers envoyés.' : 'Fichier envoyé.');
 }
+/* Modifier un fichier déjà déposé : on envoie une nouvelle version, celle d'avant est gardée. */
+const extension = nom => (nom.match(/\.[^.\s]+$/) || [''])[0];
+const quand = le => new Date(le).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const version = f => ({ source: f.source || f.id, morceaux: f.morceaux, nom: f.nom, type: f.type || '', taille: f.taille, par: f.par, le: f.le });
+const pris = {};                        // version téléchargée sur cet appareil, pour prévenir si quelqu'un a modifié entre-temps
+async function remplacer(f, g) {
+  if (etat.envoi) return dire('Un envoi est déjà en cours. Attendez qu’il se termine.');
+  if (!navigator.onLine) return dire('Pas de connexion internet : l’envoi est impossible pour le moment.');
+  if (g.size > B.tailleMax) return dire(`${g.name} dépasse ${taille(B.tailleMax)}.`);
+  if (!g.size) return dire(`${g.name} est vide.`);
+  const change = pris[f.id] && pris[f.id] !== f.le ? `Attention : ${f.par} a changé ce fichier depuis votre téléchargement. Ses changements ne sont pas dans votre version.\n\n` : '';
+  if (!confirm(`${change}Remplacer « ${f.nom} » (version de ${f.par}, ${quand(f.le)}) par « ${g.name} » ? La version actuelle sera gardée au cas où.`)) return;
+  // Un nom comme « budget (1).xlsx » vient du téléchargement : on garde le nom d'origine si c'est le même type de fichier.
+  const nom = extension(g.name).toLowerCase() === extension(f.nom).toLowerCase() ? f.nom : g.name;
+  etat.envoi = { nom: g.name, part: 0 }; dessinerEnvoi();
+  try {
+    const le = Date.now();
+    await B.remplaceFichier(f, g, { nom, type: g.type, taille: g.size, par: monNom(), le, avant: version(f) }, p => { etat.envoi.part = p; dessinerEnvoi(); });
+    pris[f.id] = le; dire('Nouvelle version enregistrée.');
+  } catch (e) { dire(messageErreur(e)); }
+  etat.envoi = null; dessinerEnvoi();
+}
 function listeFichiers() {
   const z = $('#listeF'); if (!z) return;
   if (!etat.charge.fichiers) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   const l = D('fichiers');
   z.innerHTML = l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
-      <span class="infos"><span>${taille(f.taille)}</span><span>Envoyé par ${ech(f.par)} le ${new Date(f.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></span></button>
+      <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span></span></button>
       ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
-      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
-      <p class="petit">${taille(l.reduce((s, f) => s + f.taille, 0))} utilisés sur 1 Go gratuit.</p>`
+      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
+      <p class="petit">${taille(l.reduce((s, f) => s + f.taille + (f.avant ? f.avant.taille : 0), 0))} utilisés sur 1 Go gratuit.</p>`
     : '<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>';
   const trouve = id => l.find(f => f.id === id);
   z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => prendre(trouve(b.dataset.prendre)); });
+  z.querySelectorAll('[data-remplacer]').forEach(b => { b.onclick = () => {
+    const c = $('#choixR'), id = b.dataset.remplacer;
+    c.onchange = () => { const g = c.files[0], f = D('fichiers').find(x => x.id === id); c.value = ''; if (g && f) remplacer(f, g); };
+    c.click();
+  }; });
+  z.querySelectorAll('[data-avant]').forEach(b => { b.onclick = () => {
+    const f = trouve(b.dataset.avant), a = f.avant;
+    if (confirm(`Remettre la version de ${a.par}, ${quand(a.le)} ? La version actuelle sera gardée à sa place.`)) enregistre(B.modifie('fichiers', f.id, Object.assign({}, a, { nom: extension(a.nom).toLowerCase() === extension(f.nom).toLowerCase() ? f.nom : a.nom, avant: version(f) })), 'Version d’avant remise.');
+  }; });
+  z.querySelectorAll('[data-renommer]').forEach(b => { b.onclick = () => {
+    const f = trouve(b.dataset.renommer), n = (prompt('Nouveau nom du fichier', f.nom) || '').trim(), e = extension(f.nom);
+    if (n && n !== f.nom) enregistre(B.modifie('fichiers', f.id, { nom: n.toLowerCase().endsWith(e.toLowerCase()) ? n : n + e }), 'Fichier renommé.');
+  }; });
   z.querySelectorAll('[data-note]').forEach(b => { b.onclick = () => {
     const f = trouve(b.dataset.note), n = prompt('À quoi sert ce fichier ?', f.note || '');
     if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim() }), 'Note enregistrée.');
@@ -593,7 +630,7 @@ async function prendre(f) {
   dire('Téléchargement…');
   try {
     const blob = await B.lisFichier(f, () => {});
-    remettre(blob, f.nom);
+    pris[f.id] = f.le; remettre(blob, f.nom);
   } catch (e) { dire(messageErreur(e)); }
 }
 // Sur iPhone, le téléchargement direct marche mal dans une appli posée sur l'écran d'accueil : on passe par « Partager ».
