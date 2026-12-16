@@ -108,10 +108,11 @@ const ERREURS = {
   'unavailable': 'Impossible de joindre les données. Vérifiez la connexion internet.'
 };
 const messageErreur = e => ERREURS[e && e.code] || (e && e.message) || 'Une erreur est survenue.';
-// Hors ligne, Firebase garde la modification et l'envoie au retour du réseau, tant que l'appli reste ouverte.
+// Hors ligne, Firebase garde la modification et l'envoie au retour du réseau (voir base.js).
 function enregistre(promesse, ok) {
   if (!navigator.onLine) {
-    dire('Pas de réseau. Gardez l’appli ouverte : l’envoi se fera au retour de la connexion.');
+    dire(B.gardeHorsLigne && B.gardeHorsLigne() ? 'Pas de réseau : c’est gardé sur cet appareil et ça partira au retour de la connexion.'
+      : 'Pas de réseau. Gardez l’appli ouverte : l’envoi se fera au retour de la connexion.');
     promesse.catch(e => dire(messageErreur(e)));
     return;
   }

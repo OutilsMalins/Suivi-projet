@@ -44,7 +44,7 @@
     async delete() { await pause(); droit('write', k); ecrit(k, null); previens(); } });
   const coll = c => ({ doc: id => doc(c + '/' + (id || 'a' + Math.random().toString(36).slice(2))),
     onSnapshot(f, err) { const e = { c, f, err }; ecoutes.push(e); setTimeout(() => { try { droit('list', c + '/x'); f({ docs: liste(c) }); } catch (x) { err(x); } }, 0); return () => { ecoutes = ecoutes.filter(x => x !== e); }; } });
-  const db = { collection: coll, batch() { const l = []; return { set: (d, v) => l.push(() => d.set(v)), update: (d, v) => l.push(() => d.update(v)), delete: d => l.push(() => d.delete()), commit: async () => { for (const f of l) await f(); } }; } };
+  const db = { collection: coll, enablePersistence: async () => {}, batch() { const l = []; return { set: (d, v) => l.push(() => d.set(v)), update: (d, v) => l.push(() => d.update(v)), delete: d => l.push(() => d.delete()), commit: async () => { for (const f of l) await f(); } }; } };
   window.firebase = { initializeApp() {}, auth: () => auth, firestore: Object.assign(() => db, { Blob: Octets }) };
   window.FAUX = { confirme: m => { const e = lis(); e.comptes[m].verifie = true; garde(e); }, docs: () => lis().docs, relance: previens };
 })();

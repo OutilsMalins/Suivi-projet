@@ -7,6 +7,11 @@
   firebase.initializeApp(window.CONFIG_FIREBASE);
   const auth = firebase.auth(), db = firebase.firestore();
   auth.languageCode = 'fr';
+  if (window.EMULATEUR) { auth.useEmulator('http://127.0.0.1:9099'); db.useEmulator('127.0.0.1', 8080); }   // essais seulement
+  // Ce qui est changé sans réseau est gardé sur l'appareil, même si l'appli est fermée, et part au retour du réseau.
+  // Si le navigateur refuse (navigation privée…), l'appli marche comme avant : il faut alors la laisser ouverte.
+  let garde = false;
+  db.enablePersistence({ synchronizeTabs: true }).then(() => { garde = true; }, () => {});
   const MORCEAU = 900 * 1024;           // un document Firestore ne dépasse pas 1 Mo
   const mail = () => auth.currentUser.email.toLowerCase();
 
@@ -32,6 +37,7 @@
 
   window.BASE = {
     tailleMax: 10 * 1024 * 1024,
+    gardeHorsLigne: () => garde,
 
     surConnexion(f) {
       auth.onAuthStateChanged(u => f(u ? { mail: u.email.toLowerCase(), confirme: u.emailVerified } : null));
