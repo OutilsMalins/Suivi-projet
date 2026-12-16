@@ -1,0 +1,50 @@
+/* Imitation de Firebase pour les tests : comptes, données et droits, dans localStorage.
+   Les droits recopient firestore.rules à la main : ce test ne remplace pas un essai sur le vrai Firebase. */
+(function () {
+  const CREATEUR = 'alix@test.fr';
+  const lis = () => JSON.parse(localStorage.faux || '{"comptes":{},"docs":{},"session":null}');
+  const garde = e => { localStorage.faux = JSON.stringify(e); };
+  const erreur = c => Object.assign(new Error(c), { code: c });
+  const pause = () => new Promise(r => setTimeout(r, 1));
+  class Octets { constructor(a) { this.a = a; } static fromUint8Array(a) { return new Octets(a); } toUint8Array() { return this.a; } }
+  const code = d => JSON.stringify(d, (k, v) => v instanceof Octets ? { __o: btoa(Array.from(v.a, x => String.fromCharCode(x)).join('')) } : v);
+  const decode = t => JSON.parse(t, (k, v) => v && v.__o ? new Octets(Uint8Array.from(atob(v.__o), x => x.charCodeAt(0))) : v);
+
+  let ecoutesAuth = [], ecoutes = [];
+  const utilisateur = () => {
+    const e = lis(); if (!e.session) return null;
+    const m = e.session, c = e.comptes[m];
+    return { email: m, emailVerified: moi.verifie, sendEmailVerification: async () => { const x = lis(); x.comptes[m].mails = (x.comptes[m].mails || 0) + 1; garde(x); },
+      reload: async () => { moi.verifie = lis().comptes[m].verifie; }, getIdToken: async () => { moi.jeton = moi.verifie; } };
+  };
+  const moi = { verifie: false, jeton: false };
+  const ouvre = m => { const e = lis(); e.session = m; garde(e); moi.verifie = moi.jeton = m ? e.comptes[m].verifie : false; ecoutesAuth.forEach(f => f(utilisateur())); };
+  const auth = { get currentUser() { return utilisateur(); },
+    onAuthStateChanged(f) { ecoutesAuth.push(f); const s = lis().session; if (s) moi.verifie = moi.jeton = lis().comptes[s].verifie; setTimeout(() => f(utilisateur()), 0); },
+    async createUserWithEmailAndPassword(m, p) { m = m.toLowerCase(); const e = lis(); if (e.comptes[m]) throw erreur('auth/email-already-in-use'); e.comptes[m] = { p, verifie: false }; garde(e); ouvre(m); return { user: utilisateur() }; },
+    async signInWithEmailAndPassword(m, p) { m = m.toLowerCase(); const c = lis().comptes[m]; if (!c || c.p !== p) throw erreur('auth/invalid-credential'); ouvre(m); },
+    async sendPasswordResetEmail() {}, async signOut() { ecoutes = []; ouvre(null); } };
+
+  function droit(action, chemin) {
+    const m = lis().session, connecte = !!m && moi.jeton, createur = connecte && m === CREATEUR;
+    const equipe = createur || (connecte && !!lis().docs['membres/' + m]);
+    const [c, id] = chemin.split('/');
+    let ok = false;
+    if (c === 'membres') ok = action === 'write' ? createur : action === 'list' ? equipe : connecte && (m === id || equipe);
+    else if (['demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'reglages', 'fichiers'].includes(c)) ok = equipe;
+    if (!ok) throw erreur('permission-denied');
+  }
+  const liste = c => Object.entries(lis().docs).filter(([k]) => k.startsWith(c + '/') && k.split('/').length === c.split('/').length + 1).map(([k, t]) => ({ id: k.split('/').pop(), data: () => decode(t) }));
+  const previens = () => ecoutes.slice().forEach(e => { try { droit('list', e.c + '/x'); e.f({ docs: liste(e.c) }); } catch (x) { ecoutes = ecoutes.filter(y => y !== e); e.err(x); } });
+  const ecrit = (k, t) => { const e = lis(); if (t === null) delete e.docs[k]; else { if (t.length * 0.75 > 1048576) throw erreur('invalid-argument'); e.docs[k] = t; } garde(e); };
+  const doc = k => ({ id: k.split('/').pop(), chemin: k, collection: c => coll(k + '/' + c),
+    async get() { await pause(); droit('get', k); const t = lis().docs[k]; return { exists: t !== undefined, data: () => decode(t) }; },
+    async set(d) { await pause(); droit('write', k); ecrit(k, code(d)); previens(); },
+    async update(d) { await pause(); droit('write', k); const t = lis().docs[k]; if (t === undefined) throw erreur('not-found'); ecrit(k, code(Object.assign(decode(t), d))); previens(); },
+    async delete() { await pause(); droit('write', k); ecrit(k, null); previens(); } });
+  const coll = c => ({ doc: id => doc(c + '/' + (id || 'a' + Math.random().toString(36).slice(2))),
+    onSnapshot(f, err) { const e = { c, f, err }; ecoutes.push(e); setTimeout(() => { try { droit('list', c + '/x'); f({ docs: liste(c) }); } catch (x) { err(x); } }, 0); return () => { ecoutes = ecoutes.filter(x => x !== e); }; } });
+  const db = { collection: coll, batch() { const l = []; return { set: (d, v) => l.push(() => d.set(v)), delete: d => l.push(() => d.delete()), commit: async () => { for (const f of l) await f(); } }; } };
+  window.firebase = { initializeApp() {}, auth: () => auth, firestore: Object.assign(() => db, { Blob: Octets }) };
+  window.FAUX = { confirme: m => { const e = lis(); e.comptes[m].verifie = true; garde(e); }, docs: () => lis().docs, relance: previens };
+})();
