@@ -271,10 +271,9 @@ function page() {
   else if (o === 'fichiers') pageFichiers();
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
-  else if (o === 'bmc') pageBmc();
   else if (o === 'site') pageSite();
   else if (o === 'creneaux') pageCreneaux();
-  else if (o === 'soncase' || /^tableau-/.test(o)) pageTableau(o);
+  else if (['bmc', 'soncase'].includes(o) || /^tableau-/.test(o)) pageTableau(o);
   else pageListe(o);
 }
 // Des données viennent d'arriver : on ne redessine que ce qui en dépend.
@@ -285,7 +284,7 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ bmc: grilleBmc, site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
+  else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
 }
@@ -872,7 +871,7 @@ function imprimer(html, nom) {
 }
 
 /* ---------- BMC : le Business Model Canvas en 9 blocs, dans l'ordre et la disposition de la CCI ---------- */
-// Un seul BMC, partagé, rangé dans « reglages » (id « bmc », champs b1 à b9) : déjà couvert par les règles publiées.
+// Il marche comme les tableaux d'idées (voir plus bas) : une idée = un document « idee-… » dans « reglages ».
 const BMC = [
   ['b1', 'Segments de clientèle', ['Qui sont vos clients ? Y a-t-il plusieurs types de clients ?', 'Ceux qui paient sont-ils ceux qui utilisent ?', 'Qu’est-ce qui les caractérise : taille, métier, lieu ?', 'Qui n’est pas client, et pourquoi ?']],
   ['b2', 'Propositions de valeur', ['Que proposez-vous, en une phrase ?', 'À quel besoin ou problème répondez-vous ?', 'Pourquoi vous choisir plutôt qu’un concurrent ?', 'L’offre change-t-elle selon le type de client ?']],
@@ -884,58 +883,7 @@ const BMC = [
   ['b8', 'Partenaires clés', ['Qui peut vous aider ou vous recommander ?', 'Que vous apporte chacun : des clients, des moyens, moins de risques ?']],
   ['b9', 'Structure des coûts', ['Quelles dépenses sont les plus lourdes ?', 'Lesquelles sont fixes, et lesquelles dépendent du nombre de séances ?', 'Misez-vous sur un prix bas ou sur la qualité ?']]
 ];
-const bmc = () => D('reglages').find(r => r.id === 'bmc') || {};
-const blocsRemplis = () => BMC.filter(([k]) => bmc()[k]).length;
-const nomBloc = k => { const i = BMC.findIndex(x => x[0] === k); return `${i + 1}. ${BMC[i][1]}`; };
-const enListe = t => `<ul>${String(t).split('\n').map(x => x.replace(/^[\s\-–—•*·]+/, '').trim()).filter(Boolean).map(x => `<li>${avecLiens(x)}</li>`).join('')}</ul>`;
-function pageBmc() {
-  $('#page').innerHTML = `
-    <p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
-    <div class="titre"><h2>Business Model Canvas</h2><button class="plein" id="imprimerBmc">Imprimer ou enregistrer en PDF</button></div>
-    <p class="aide">Le modèle de la CCI Savoie : votre projet en 9 blocs. Touchez un bloc pour le remplir, en suivant les numéros. Toute l’équipe voit et modifie le même.</p>
-    <p id="etatBmc"></p><div id="grilleBmc"></div>`;
-  $('#imprimerBmc').onclick = imprimerBmc;
-  grilleBmc();
-}
-function grilleBmc() {
-  const z = $('#grilleBmc'); if (!z) return;
-  if (!etat.charge.reglages) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
-  const v = bmc(), n = blocsRemplis();
-  $('#etatBmc').innerHTML = `<b>${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9</b>${v.majLe ? `<span class="petit">, modifié le ${quand(v.majLe)}</span>` : ''}`;
-  z.innerHTML = BMC.map(([k, , aide]) => `<section class="bloc-bmc ${k}${v[k] ? '' : ' a-remplir'}">
-      <h3><button data-bloc="${k}">${ech(nomBloc(k))}</button></h3>${v[k] ? enListe(v[k]) : `<p class="petit">${ech(aide[0])}</p>`}</section>`).join('');
-  z.querySelectorAll('[data-bloc]').forEach(b => { b.onclick = () => ouvrirBloc(b.dataset.bloc); });
-}
-function ouvrirBloc(k) {
-  const aide = BMC.find(x => x[0] === k)[2], depart = bmc()[k] || '';
-  fiche.innerHTML = `<form method="dialog" id="fBloc">
-    <div class="fiche-tete"><h2>${ech(nomBloc(k))}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps"><ul class="aide-bmc">${aide.map(x => `<li>${ech(x)}</li>`).join('')}</ul>
-      <label>Vos idées, une par ligne<textarea name="texte" rows="9">${ech(depart)}</textarea></label></div>
-    <div class="fiche-pied"><span></span><button class="plein">Enregistrer</button></div></form>`;
-  const f = $('#fBloc'), texte = () => f.elements.texte.value.trim();
-  const fermer = () => { if (texte() === depart || confirm('Fermer sans enregistrer vos changements ?')) fiche.close(); };
-  $('#fermer').onclick = fermer;
-  fiche.oncancel = ev => { ev.preventDefault(); fermer(); };
-  f.onsubmit = ev => {
-    ev.preventDefault();
-    const t = texte(), actuel = bmc()[k] || '';
-    if (t !== depart) {
-      // Deux personnes sur le même bloc : on garde les deux textes plutôt que d'effacer celui de l'autre.
-      const garde = actuel !== depart && actuel !== t ? `${t}\n${actuel}`.trim() : t, champs = Object.assign({ [k]: garde }, signature());
-      enregistre(bmc().id ? B.modifie('reglages', 'bmc', champs) : B.ecris('reglages', 'bmc', Object.assign({ genre: 'bmc' }, champs)),
-        garde === t ? 'Bloc enregistré.' : 'Quelqu’un a rempli ce bloc en même temps : les deux textes sont gardés. Relisez-les.');
-    }
-    fiche.close();
-  };
-  fiche.showModal(); f.elements.texte.focus();
-}
-function imprimerBmc() {
-  const v = bmc();
-  imprimer(`<style>@page { size: A4 landscape; margin: 9mm; }</style><h1 class="i-bmc">Business Model Canvas</h1>
-    <div class="grille-papier">${BMC.map(([k]) => `<section class="bloc-bmc ${k}"><h3>${ech(nomBloc(k))}</h3>${v[k] ? enListe(v[k]) : ''}</section>`).join('')}</div>
-    <p class="i-pied">Le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>`, `BMC ${aujourdhui()}`);
-}
+const blocsRemplis = () => BMC.filter(([k]) => idees('bmc', k).length).length;
 
 /* ---------- Les outils qui s'ouvrent depuis les brouillons : tableaux d'idées, ébauche du site, essai de créneaux ---------- */
 // Tout est rangé dans « reglages », déjà couvert par les règles publiées : une idée par document, pour que
@@ -943,11 +891,12 @@ function imprimerBmc() {
 const SONCASE = { id: 'soncase', nom: 'Arguments de vente (SONCASE)', aide: 'Sept raisons d’acheter. Pour chacune, notez ce qui peut convaincre une entreprise.', blocs: [
   ['s1', 'Sécurité', 'Qu’est-ce qui rassure ?'], ['s2', 'Orgueil', 'De quoi le client sera-t-il fier ?'], ['s3', 'Nouveauté', 'Qu’est-ce qui change de ce qu’il connaît ?'],
   ['s4', 'Confort', 'Qu’est-ce qui est simple pour lui ?'], ['s5', 'Argent', 'Qu’est-ce qu’il y gagne, ou économise ?'], ['s6', 'Sympathie', 'Pourquoi aura-t-il envie de travailler avec vous ?'], ['s7', 'Environnement', 'Quel effet autour de lui : local, trajets, matériel ?']] };
+const TABLEAU_BMC = { id: 'bmc', nom: 'Business Model Canvas (BMC)', aide: 'Le modèle de la CCI Savoie : votre projet en 9 blocs, à remplir en suivant les numéros.', blocs: BMC.map(([k, nom, q], i) => [k, `${i + 1}. ${nom}`, q]) };
 const MODELES = { 'Cases libres': '', 'Pour et contre': 'Pour\nContre\nÀ vérifier', 'Idées à trier': 'Idées\nÀ garder\nÀ abandonner', 'Forces et risques': 'Forces\nFaiblesses\nOccasions à saisir\nRisques' };
 const horsOnglet = o => ['equipe', 'bmc', 'soncase', 'site', 'creneaux'].includes(o) || /^tableau-/.test(o);
 const objet = id => D('reglages').find(r => r.id === id) || {};
 const tableauxPerso = () => D('reglages').filter(r => r.genre === 'tableau').sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
-const tableau = id => id === 'soncase' ? SONCASE : (t => t && Object.assign({}, t, { blocs: (t.cases || []).map(c => [c.k, c.nom, '']) }))(tableauxPerso().find(t => t.id === id));
+const tableau = id => id === 'bmc' ? TABLEAU_BMC : id === 'soncase' ? SONCASE : (t => t && Object.assign({}, t, { blocs: (t.cases || []).map(c => [c.k, c.nom, '']) }))(tableauxPerso().find(t => t.id === id));
 const idees = (t, k) => D('reglages').filter(r => r.genre === 'idee' && r.tableau === t && (!k || r.bloc === k)).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
 const garde = (id, champs, genre) => objet(id).id ? B.modifie('reglages', id, Object.assign(champs, signature())) : B.ecris('reglages', id, Object.assign({ genre }, champs, signature()));
 
@@ -991,31 +940,35 @@ function pageTableau(id) {
   if (!t) { p.innerHTML = '<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p><p class="vide">Ce tableau n’existe plus.</p>'; return; }
   p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
     <div class="titre"><h2>${ech(t.nom)}</h2><span class="fiche-choix">${t.cases ? '<button class="lien" id="reglerTableau">Modifier le tableau</button>' : ''}<button class="plein" id="exporterTableau">Exporter en PDF</button></span></div>
-    <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, et touche « D’accord » sur celles qu’il veut garder.</p>
-    <div class="cases" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees"><h3>${ech(nom)}</h3>${q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
-      <form data-ajoute="${ech(k)}"><input name="texte" maxlength="600" placeholder="Une idée" aria-label="Ajouter une idée : ${ech(nom)}" autocomplete="off"><button class="lien">Ajouter</button></form></section>`).join('')}</div>`;
+    <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, puis dit s’il est d’accord ou pas d’accord avec celles des autres.</p>
+    <div class="cases${id === 'bmc' ? ' cases-bmc' : ''}" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees ${ech(k)}"><h3>${ech(nom)}</h3>${Array.isArray(q) ? `<details><summary>Questions pour vous aider</summary><ul class="aide-bmc">${q.map(x => `<li>${ech(x)}</li>`).join('')}</ul></details>` : q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
+      <form data-ajoute="${ech(k)}"><textarea name="texte" rows="1" maxlength="4000" placeholder="Une idée" aria-label="Ajouter une idée : ${ech(nom)}"></textarea><button class="lien">Ajouter</button></form></section>`).join('')}</div>`;
   $('#exporterTableau').onclick = ev => exporterTableau(id, ev.currentTarget);
   if ($('#reglerTableau')) $('#reglerTableau').onclick = () => ouvrirTableau(tableauxPerso().find(x => x.id === id));
   p.querySelectorAll('[data-ajoute]').forEach(f => { f.onsubmit = ev => {
     ev.preventDefault();
-    const nom = f.texte.value.trim(); if (!nom) return f.texte.focus();
+    // Un texte collé sur plusieurs lignes donne une idée par ligne.
+    const l = f.texte.value.split('\n').map(x => x.replace(/^[\s\-–—•*·]+/, '').trim()).filter(Boolean), base = Date.now(); if (!l.length) return f.texte.focus();
     f.texte.value = ''; f.texte.focus();
-    enregistre(B.ecris('reglages', 'idee-' + B.nouvelId('reglages'), Object.assign({ genre: 'idee', tableau: id, bloc: f.dataset.ajoute, nom, ordre: Date.now() }, signature())));
-  }; });
+    enregistre(B.ecrisTout(l.map((nom, i) => ({ coll: 'reglages', id: 'idee-' + B.nouvelId('reglages'), donnees: Object.assign({ genre: 'idee', tableau: id, bloc: f.dataset.ajoute, nom, ordre: base + i }, signature()) }))));
+  }; f.texte.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); f.requestSubmit(); } };
+  });
   dessinerIdees(id);
 }
-// La voix de chacun tient dans un champ à son nom : deux « D'accord » en même temps ne s'effacent pas.
+// La voix de chacun tient dans un champ à son nom : deux réponses en même temps ne s'effacent pas.
 const maVoix = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
-const accords = x => Object.keys(x).filter(k => k.startsWith('v_') && x[k]).length;
+const avis1 = v => v === true ? 'oui' : v || '';          // avant, « d'accord » était noté true
+const voix = (x, quoi) => Object.keys(x).filter(k => k.startsWith('v_') && avis1(x[k]) === quoi).length;
+const bilanVoix = x => [voix(x, 'oui') && `${voix(x, 'oui')} d’accord`, voix(x, 'non') && `${voix(x, 'non')} pas d’accord`].filter(Boolean).join(', ');
 function dessinerIdees(id) {
   const z = $('.cases'), t = tableau(id);
   // Le tableau a changé de forme (case ajoutée, renommée…) : on le redessine. Sinon, seulement les idées, pour ne pas effacer ce qu'on est en train d'écrire.
   if (!z || !t || z.dataset.forme !== JSON.stringify([t.nom, t.blocs])) return pageTableau(id);
   z.querySelectorAll('[data-bloc]').forEach(u => {
     u.innerHTML = idees(id, u.dataset.bloc).map(x => `<li><button class="idee" data-idee="${ech(x.id)}">${ech(x.nom)}</button>
-      <button class="accord" data-accord="${ech(x.id)}" aria-pressed="${!!x[maVoix()]}">D’accord${accords(x) ? ` <b>${accords(x)}</b>` : ''}</button></li>`).join('');
+      <span class="voix">${[['oui', 'D’accord'], ['non', 'Pas d’accord']].map(([v, n]) => `<button class="accord ${v}" data-accord="${ech(x.id)}" data-v="${v}" aria-pressed="${avis1(x[maVoix()]) === v}">${n}${voix(x, v) ? ` <b>${voix(x, v)}</b>` : ''}</button>`).join('')}</span></li>`).join('');
   });
-  z.querySelectorAll('[data-accord]').forEach(b => { b.onclick = () => { const x = objet(b.dataset.accord); enregistre(B.modifie('reglages', x.id, { [maVoix()]: !x[maVoix()] })); }; });
+  z.querySelectorAll('[data-accord]').forEach(b => { b.onclick = () => { const x = objet(b.dataset.accord), v = b.dataset.v; enregistre(B.modifie('reglages', x.id, { [maVoix()]: avis1(x[maVoix()]) === v ? '' : v })); }; });
   z.querySelectorAll('[data-idee]').forEach(b => { b.onclick = () => ouvrirTexte('Idée', 'Idée', objet(b.dataset.idee).nom, nom => nom && enregistre(B.modifie('reglages', b.dataset.idee, Object.assign({ nom }, signature())), 'Enregistré.'), () => {
     const x = Object.assign({}, objet(b.dataset.idee)); delete x.id;
     enregistre(B.supprime('reglages', b.dataset.idee));
@@ -1032,11 +985,41 @@ const outilPdf = () => pdfCharge = pdfCharge || new Promise((ok, ko) => {
 });
 // Les polices d'un PDF simple n'ont pas tous les signes : les espaces spéciales sont remplacées, les émojis retirés.
 const pourPdf = t => String(t).replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/[^\n\x20-\x7e\u00a1-\u00ff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, '').replace(/ {2,}/g, ' ').trim();
+// Le BMC sur une page A4 en largeur, disposé comme le modèle de la CCI : [colonne, ligne, largeur, hauteur] sur 10 × 3.
+// Le texte rapetisse pour tenir. S'il devenait illisible, renvoie null et le BMC sort en liste.
+const PLACE_BMC = { b8: [0, 0, 2, 2], b7: [2, 0, 2, 1], b6: [2, 1, 2, 1], b2: [4, 0, 2, 2], b4: [6, 0, 2, 1], b3: [6, 1, 2, 1], b1: [8, 0, 2, 2], b9: [0, 2, 5, 1], b5: [5, 2, 5, 1] };
+function bmcEnPage(Pdf) {
+  const d = new Pdf({ unit: 'mm', format: 'a4', orientation: 'landscape' }), g = 9, haut = 20, ul = 27.9, hl = [62, 62, 48], y0 = [haut, haut + 62, haut + 124];
+  const boites = TABLEAU_BMC.blocs.map(([k, nom]) => { const [c, l, w, h] = PLACE_BMC[k]; return { nom, x: g + c * ul, y: y0[l], w: w * ul, h: hl[l] + (h === 2 ? hl[l + 1] : 0), idees: idees('bmc', k).map(x => pourPdf(x.nom)) }; });
+  const mise = taille => boites.map(b => {
+    d.setFont('helvetica', 'bold').setFontSize(10); const titre = d.splitTextToSize(b.nom, b.w - 6);
+    d.setFont('helvetica', 'normal').setFontSize(taille);
+    const l = b.idees.map(t => d.splitTextToSize(t, b.w - 9)), pas = taille * 0.42;
+    return Object.assign({}, b, { titre, l, pas, plein: 6 + titre.length * 4.2 + l.reduce((s, x) => s + x.length * pas + 1, 0) > b.h });
+  });
+  let taille = 10, m = mise(taille);
+  while (m.some(b => b.plein) && taille > 7) { taille -= 0.5; m = mise(taille); }
+  if (m.some(b => b.plein)) return null;
+  d.setProperties({ title: 'Business Model Canvas' });
+  d.setFont('helvetica', 'bold').setFontSize(16).setTextColor(14, 79, 69).text('Business Model Canvas', g, 14);
+  d.setFont('helvetica', 'normal').setFontSize(9).setTextColor(82, 101, 93).text(`Le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}`, 297 - g, 14, { align: 'right' });
+  m.forEach(b => {
+    d.setDrawColor(14, 79, 69).setLineWidth(0.4).rect(b.x, b.y, b.w, b.h);
+    d.setFont('helvetica', 'bold').setFontSize(10).setTextColor(14, 79, 69).text(b.titre, b.x + 3, b.y + 5.5);
+    let y = b.y + 6 + b.titre.length * 4.2 + 1;
+    d.setFont('helvetica', 'normal').setFontSize(taille).setTextColor(20, 37, 31);
+    b.l.forEach(x => { d.setFillColor(14, 79, 69).circle(b.x + 3.8, y - taille * 0.12, 0.5, 'F'); x.forEach(t => { d.text(t, b.x + 6, y); y += b.pas; }); y += 1; });
+  });
+  return d;
+}
 async function exporterTableau(id, bouton) {
   const t = tableau(id);
   bouton.disabled = true;
   try {
-    const Pdf = await outilPdf(), d = new Pdf({ unit: 'mm', format: 'a4' }), g = 18, large = 210 - 2 * g, bas = 280;
+    const Pdf = await outilPdf(), nomFichier = `${t.nom} ${aujourdhui()}.pdf`.replace(/[\\/:*?"<>|]/g, ' ');
+    const canevas = id === 'bmc' && bmcEnPage(Pdf);
+    if (canevas) { remettre(canevas.output('blob'), nomFichier); bouton.disabled = false; return; }
+    const d = new Pdf({ unit: 'mm', format: 'a4' }), g = 18, large = 210 - 2 * g, bas = 280;
     let y = 24;
     const place = h => { if (y + h > bas) { d.addPage(); y = 20; } };
     const ecrit = (texte, taille, style, couleur, retrait, l) => {
@@ -1055,13 +1038,13 @@ async function exporterTableau(id, bouton) {
       if (!l.length) { ecrit('Aucune idée pour le moment.', 10.5, 'italic', [82, 101, 93], 0); y += 1; }
       l.forEach(x => {
         place(7); d.setFillColor(14, 79, 69).circle(g + 1.6, y - 1.3, 0.75, 'F');
-        ecrit(x.nom + (accords(x) ? ` (${accords(x)} d’accord)` : ''), 11, 'normal', [20, 37, 31], 5); y += 1.6;
+        ecrit(x.nom + (bilanVoix(x) ? ` (${bilanVoix(x)})` : ''), 11, 'normal', [20, 37, 31], 5); y += 1.6;
       });
       y += 6;
     });
     const n = d.getNumberOfPages();
     if (n > 1) for (let i = 1; i <= n; i++) d.setPage(i).setFont('helvetica', 'normal').setFontSize(9).setTextColor(82, 101, 93).text(`Page ${i} sur ${n}`, 210 - g, 290, { align: 'right' });
-    remettre(d.output('blob'), `${t.nom} ${aujourdhui()}.pdf`.replace(/[\\/:*?"<>|]/g, ' '));
+    remettre(d.output('blob'), nomFichier);
   } catch (e) { dire(messageErreur(e)); }
   bouton.disabled = false;
 }
