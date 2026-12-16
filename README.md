@@ -25,6 +25,7 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 | `firestore.rules` | qui a le droit de lire et d'écrire (à publier dans la console) |
 | `lib/` | bibliothèque Firebase 13.5.1 |
 | `outils/` | aperçu en un seul fichier, sans compte |
+| `outils/version.py` | à lancer avant chaque envoi : oblige les navigateurs à prendre les nouveaux fichiers |
 | `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |
 
 ## Réunions

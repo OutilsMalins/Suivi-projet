@@ -16,10 +16,11 @@ def ok(quoi, vrai):
 
 with sync_playwright() as p:
     b = p.chromium.launch(); erreurs = []
+    sys.path.insert(0, str(D / 'outils')); import version; ok('index.html : versions des fichiers à jour (sinon : python3 outils/version.py)', version.page() == (D / 'index.html').read_text(encoding='utf-8'))
     # 1. Sans configuration, puis avec la vraie bibliothèque Firebase
-    g = b.new_page(); g.route('**/config.js', js('window.CONFIG_FIREBASE=null;')); g.goto(URL)
+    g = b.new_page(); g.route('**/config.js*', js('window.CONFIG_FIREBASE=null;')); g.goto(URL)
     ok('sans Firebase : message clair', 'pas encore reliée' in g.inner_text('main')); g.close()
-    g = b.new_page(); g.on('pageerror', lambda e: erreurs.append(str(e))); g.route('**/config.js', js(CONF)); g.goto(URL); g.wait_for_selector('#fEntree')
+    g = b.new_page(); g.on('pageerror', lambda e: erreurs.append(str(e))); g.route('**/config.js*', js(CONF)); g.goto(URL); g.wait_for_selector('#fEntree')
     ok('vraie bibliothèque : écran de connexion', 'Se connecter' in g.inner_text('main'))
     ok('vraie bibliothèque : fonctions présentes', g.evaluate("firebase.firestore.Blob.fromUint8Array(new Uint8Array([1,2])).toUint8Array().length===2 && typeof BASE.nouvelId('demarches')==='string' && typeof firebase.firestore().batch().set==='function'"))
     g.close()
@@ -27,7 +28,7 @@ with sync_playwright() as p:
     # 2. Parcours complet avec l'imitation de Firebase
     c = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); g = c.new_page()
     g.on('pageerror', lambda e: erreurs.append(str(e))); g.on('dialog', lambda d: d.accept('Note de test') if d.type == 'prompt' else d.accept())
-    g.route('**/config.js', js(CONF)); g.route('**/lib/firebase-app-compat.js', js((D / 'tests/faux-firebase.js').read_text()))
+    g.route('**/config.js*', js(CONF)); g.route('**/lib/firebase-app-compat.js', js((D / 'tests/faux-firebase.js').read_text()))
     g.route('**/lib/firebase-auth-compat.js', js('')); g.route('**/lib/firebase-firestore-compat.js', js(''))
     att = lambda t, s='body': g.wait_for_function('([t,s])=>{const e=document.querySelector(s);return e&&e.innerText.includes(t)}', arg=[t, s], timeout=5000)
     aller = lambda o: (g.evaluate(f"location.hash='{o}'"), g.wait_for_timeout(80))
