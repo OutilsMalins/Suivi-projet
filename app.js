@@ -50,7 +50,7 @@ const ONGLETS = {
   },
   brouillons: {
     nom: 'Brouillons', ajout: 'Ajouter un outil', un: 'Outil', statut: 'statut',
-    aide: 'Les outils à l’essai. Une fois validés à trois, notez-les dans « Infos et liens ».',
+    aide: 'Les outils à l’essai, à remplir à plusieurs. Une idée de nouvel outil ? Ajoutez-la avec l’état « Idée ».',
     champs: [
       ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
       ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
@@ -58,7 +58,6 @@ const ONGLETS = {
   }
 };
 const ORDRE = ['accueil', 'reunions', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
-const HORS_ONGLETS = ['equipe', 'bmc'];   // pages sans onglet à elles
 const NOMS = { accueil: 'Accueil', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
@@ -219,7 +218,7 @@ function arreter() {
 function demarrer() {
   arreter();
   const voulu = location.hash.slice(1);
-  etat.onglet = ORDRE.concat(HORS_ONGLETS).includes(voulu) ? voulu : 'accueil';
+  etat.onglet = ORDRE.includes(voulu) || horsOnglet(voulu) ? voulu : 'accueil';
   // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
   const vu = 'vu_' + etat.qui.mail;
   etat.depuis = Number(retenir(vu)) || Date.now() - 7 * 864e5; retenir(vu, String(Date.now()));
@@ -257,13 +256,13 @@ addEventListener('online', reseau); addEventListener('offline', reseau);
 addEventListener('hashchange', () => {
   if (!$('#page')) return;
   const o = location.hash.slice(1);
-  if (o === etat.onglet || !ORDRE.concat(HORS_ONGLETS).includes(o)) return;
+  if (o === etat.onglet || !(ORDRE.includes(o) || horsOnglet(o))) return;
   etat.onglet = o; page(); scrollTo(0, 0);
 });
 function page() {
   const o = etat.onglet;
   document.querySelectorAll('nav a').forEach(a => {
-    const ici = a.dataset.o === (o === 'bmc' ? 'brouillons' : o);
+    const ici = a.dataset.o === (horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
     if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
     else a.removeAttribute('aria-current');
   });
@@ -273,6 +272,9 @@ function page() {
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
   else if (o === 'bmc') pageBmc();
+  else if (o === 'site') pageSite();
+  else if (o === 'creneaux') pageCreneaux();
+  else if (o === 'soncase' || /^tableau-/.test(o)) pageTableau(o);
   else pageListe(o);
 }
 // Des données viennent d'arriver : on ne redessine que ce qui en dépend.
@@ -281,9 +283,9 @@ function actualiser(c) {
   const o = etat.onglet;
   if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
-  else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') carteBmc(); }
+  else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (o === 'bmc') { if (c === 'reglages') grilleBmc(); }
+  else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ bmc: grilleBmc, site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
 }
@@ -386,9 +388,9 @@ function pageListe(o) {
   $('#page').innerHTML = `
     <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
     <p class="aide">${c.aide}</p>
-    ${o === 'brouillons' ? '<div id="carteBmc"></div>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
+    ${o === 'brouillons' ? '<h3 class="sous-titre">À ouvrir et à remplir</h3><div id="cartesOutils"></div><h3 class="sous-titre">Autres outils, en projet</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
   $('#ajouter').onclick = () => ouvrir(o, null);
-  carteBmc();
+  cartesOutils();
   $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>`;
   const f = etat.filtres[o] = etat.filtres[o] || {};
   $('#cherche').value = f.texte || '';
@@ -886,11 +888,6 @@ const bmc = () => D('reglages').find(r => r.id === 'bmc') || {};
 const blocsRemplis = () => BMC.filter(([k]) => bmc()[k]).length;
 const nomBloc = k => { const i = BMC.findIndex(x => x[0] === k); return `${i + 1}. ${BMC[i][1]}`; };
 const enListe = t => `<ul>${String(t).split('\n').map(x => x.replace(/^[\s\-–—•*·]+/, '').trim()).filter(Boolean).map(x => `<li>${avecLiens(x)}</li>`).join('')}</ul>`;
-function carteBmc() {
-  const z = $('#carteBmc'); if (!z) return;
-  const n = blocsRemplis();
-  z.innerHTML = `<a class="carte-bmc" href="#bmc"><b>Business Model Canvas (BMC)</b><span>${!etat.charge.reglages ? 'Chargement…' : n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI'}</span></a>`;
-}
 function pageBmc() {
   $('#page').innerHTML = `
     <p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
@@ -938,6 +935,179 @@ function imprimerBmc() {
   imprimer(`<style>@page { size: A4 landscape; margin: 9mm; }</style><h1 class="i-bmc">Business Model Canvas</h1>
     <div class="grille-papier">${BMC.map(([k]) => `<section class="bloc-bmc ${k}"><h3>${ech(nomBloc(k))}</h3>${v[k] ? enListe(v[k]) : ''}</section>`).join('')}</div>
     <p class="i-pied">Le ${new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>`, `BMC ${aujourdhui()}`);
+}
+
+/* ---------- Les outils qui s'ouvrent depuis les brouillons : tableaux d'idées, ébauche du site, essai de créneaux ---------- */
+// Tout est rangé dans « reglages », déjà couvert par les règles publiées : une idée par document, pour que
+// plusieurs personnes ajoutent en même temps sans rien effacer.
+const SONCASE = { id: 'soncase', nom: 'Arguments de vente (SONCASE)', aide: 'Sept raisons d’acheter. Pour chacune, notez ce qui peut convaincre une entreprise.', blocs: [
+  ['s1', 'Sécurité', 'Qu’est-ce qui rassure ?'], ['s2', 'Orgueil', 'De quoi le client sera-t-il fier ?'], ['s3', 'Nouveauté', 'Qu’est-ce qui change de ce qu’il connaît ?'],
+  ['s4', 'Confort', 'Qu’est-ce qui est simple pour lui ?'], ['s5', 'Argent', 'Qu’est-ce qu’il y gagne, ou économise ?'], ['s6', 'Sympathie', 'Pourquoi aura-t-il envie de travailler avec vous ?'], ['s7', 'Environnement', 'Quel effet autour de lui : local, trajets, matériel ?']] };
+const MODELES = { 'Cases libres': '', 'Pour et contre': 'Pour\nContre\nÀ vérifier', 'Idées à trier': 'Idées\nÀ garder\nÀ abandonner', 'Forces et risques': 'Forces\nFaiblesses\nOccasions à saisir\nRisques' };
+const horsOnglet = o => ['equipe', 'bmc', 'soncase', 'site', 'creneaux'].includes(o) || /^tableau-/.test(o);
+const objet = id => D('reglages').find(r => r.id === id) || {};
+const tableauxPerso = () => D('reglages').filter(r => r.genre === 'tableau').sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
+const tableau = id => id === 'soncase' ? SONCASE : (t => t && Object.assign({}, t, { blocs: (t.cases || []).map(c => [c.k, c.nom, '']) }))(tableauxPerso().find(t => t.id === id));
+const idees = (t, k) => D('reglages').filter(r => r.genre === 'idee' && r.tableau === t && (!k || r.bloc === k)).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
+const garde = (id, champs, genre) => objet(id).id ? B.modifie('reglages', id, Object.assign(champs, signature())) : B.ecris('reglages', id, Object.assign({ genre }, champs, signature()));
+
+function cartesOutils() {
+  const z = $('#cartesOutils'); if (!z) return;
+  const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
+  const carte = (o, nom, texte, plus) => `<a class="carte-outil ${plus || ''}" href="#${ech(o)}"><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span></a>`;
+  const site = SITE.filter(x => objet('site')[x[0]]).length;
+  z.innerHTML = carte('bmc', 'Business Model Canvas (BMC)', n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', 'carte-bmc')
+    + carte('soncase', SONCASE.nom, nbIdees('soncase'))
+    + carte('site', 'Ébauche du site internet', site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs')
+    + carte('creneaux', 'Essai de créneaux', objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée')
+    + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
+    + '<button type="button" class="carte-outil carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>';
+  $('#nouveauTableau').onclick = () => ouvrirTableau(null);
+}
+
+/* Tableau d'idées */
+function pageTableau(id) {
+  const t = tableau(id), p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  if (!t) { p.innerHTML = '<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p><p class="vide">Ce tableau n’existe plus.</p>'; return; }
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+    <div class="titre"><h2>${ech(t.nom)}</h2><span class="fiche-choix">${t.cases ? '<button class="lien" id="reglerTableau">Modifier le tableau</button>' : ''}<button class="plein" id="imprimerTableau">Imprimer ou enregistrer en PDF</button></span></div>
+    <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, et touche « D’accord » sur celles qu’il veut garder.</p>
+    <div class="cases" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees"><h3>${ech(nom)}</h3>${q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
+      <form data-ajoute="${ech(k)}"><input name="texte" maxlength="600" placeholder="Une idée" aria-label="Ajouter une idée : ${ech(nom)}" autocomplete="off"><button class="lien">Ajouter</button></form></section>`).join('')}</div>`;
+  $('#imprimerTableau').onclick = () => imprimer(`<h1>${ech(t.nom)}</h1>${t.blocs.map(([k, nom]) => `<h2>${ech(nom)}</h2>${idees(id, k).length ? `<ul>${idees(id, k).map(x => `<li>${ech(x.nom)}${accords(x) ? ` (${accords(x)} d’accord)` : ''}</li>`).join('')}</ul>` : '<p>—</p>'}`).join('')}`, `${t.nom} ${aujourdhui()}`);
+  if ($('#reglerTableau')) $('#reglerTableau').onclick = () => ouvrirTableau(tableauxPerso().find(x => x.id === id));
+  p.querySelectorAll('[data-ajoute]').forEach(f => { f.onsubmit = ev => {
+    ev.preventDefault();
+    const nom = f.texte.value.trim(); if (!nom) return f.texte.focus();
+    f.texte.value = ''; f.texte.focus();
+    enregistre(B.ecris('reglages', 'idee-' + B.nouvelId('reglages'), Object.assign({ genre: 'idee', tableau: id, bloc: f.dataset.ajoute, nom, ordre: Date.now() }, signature())));
+  }; });
+  dessinerIdees(id);
+}
+// La voix de chacun tient dans un champ à son nom : deux « D'accord » en même temps ne s'effacent pas.
+const maVoix = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
+const accords = x => Object.keys(x).filter(k => k.startsWith('v_') && x[k]).length;
+function dessinerIdees(id) {
+  const z = $('.cases'), t = tableau(id);
+  // Le tableau a changé de forme (case ajoutée, renommée…) : on le redessine. Sinon, seulement les idées, pour ne pas effacer ce qu'on est en train d'écrire.
+  if (!z || !t || z.dataset.forme !== JSON.stringify([t.nom, t.blocs])) return pageTableau(id);
+  z.querySelectorAll('[data-bloc]').forEach(u => {
+    u.innerHTML = idees(id, u.dataset.bloc).map(x => `<li><button class="idee" data-idee="${ech(x.id)}">${ech(x.nom)}</button>
+      <button class="accord" data-accord="${ech(x.id)}" aria-pressed="${!!x[maVoix()]}">D’accord${accords(x) ? ` <b>${accords(x)}</b>` : ''}</button></li>`).join('');
+  });
+  z.querySelectorAll('[data-accord]').forEach(b => { b.onclick = () => { const x = objet(b.dataset.accord); enregistre(B.modifie('reglages', x.id, { [maVoix()]: !x[maVoix()] })); }; });
+  z.querySelectorAll('[data-idee]').forEach(b => { b.onclick = () => ouvrirTexte('Idée', 'Idée', objet(b.dataset.idee).nom, nom => nom && enregistre(B.modifie('reglages', b.dataset.idee, Object.assign({ nom }, signature())), 'Enregistré.'), () => {
+    const x = Object.assign({}, objet(b.dataset.idee)); delete x.id;
+    enregistre(B.supprime('reglages', b.dataset.idee));
+    if (navigator.onLine) dire('Idée supprimée.', 'Annuler', () => enregistre(B.ecris('reglages', b.dataset.idee, x), 'Remise en place.'));
+  }); });
+}
+// Petite fiche d'un seul texte.
+function ouvrirTexte(titre, nom, depart, garder, supprimer, aide) {
+  depart = depart || '';
+  fiche.innerHTML = `<form method="dialog" id="fTexte"><div class="fiche-tete"><h2>${ech(titre)}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps">${aide ? `<p class="petit">${ech(aide)}</p>` : ''}<label>${ech(nom)}<textarea name="texte" rows="6">${ech(depart)}</textarea></label></div>
+    <div class="fiche-pied">${supprimer ? '<button type="button" class="lien danger" id="supprimer">Supprimer</button>' : '<span></span>'}<button class="plein">Enregistrer</button></div></form>`;
+  const f = $('#fTexte'), v = () => f.elements.texte.value.trim(), fermer = () => { if (v() === depart || confirm('Fermer sans enregistrer vos changements ?')) fiche.close(); };
+  $('#fermer').onclick = fermer; fiche.oncancel = ev => { ev.preventDefault(); fermer(); };
+  if (supprimer) $('#supprimer').onclick = () => { fiche.close(); supprimer(); };
+  f.onsubmit = ev => { ev.preventDefault(); const n = v(); fiche.close(); if (n !== depart) garder(n); };
+  fiche.showModal(); f.elements.texte.focus();
+}
+function ouvrirTableau(t) {
+  const neuf = !t;
+  fiche.innerHTML = `<form method="dialog" id="fTableau"><div class="fiche-tete"><h2>${neuf ? 'Créer un tableau d’idées' : 'Modifier le tableau'}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps"><label>Nom du tableau<input name="nom" required maxlength="80" value="${ech(neuf ? '' : t.nom)}"></label>
+      <label>À quoi il sert<input name="aide" maxlength="200" value="${ech(neuf ? '' : t.aide)}"></label>
+      ${neuf ? `<label>Partir d’un modèle<select name="modele">${Object.keys(MODELES).map(m => `<option>${ech(m)}</option>`).join('')}</select></label>`
+        : t.cases.map(c => `<label>Case<input name="case_${ech(c.k)}" maxlength="80" value="${ech(c.nom)}"></label>`).join('') + '<p class="petit">Pour retirer une case, effacez son nom. Une case qui contient des idées ne peut pas être retirée.</p>'}
+      <label>${neuf ? 'Les cases, une par ligne' : 'Cases à ajouter, une par ligne'}<textarea name="cases" rows="5"${neuf ? ' required' : ''}></textarea></label><p class="erreur" role="alert"></p></div>
+    <div class="fiche-pied">${neuf ? '<span></span>' : '<button type="button" class="lien danger" id="supprimer">Supprimer le tableau</button>'}<button class="plein">${neuf ? 'Créer le tableau' : 'Enregistrer'}</button></div></form>`;
+  const f = $('#fTableau'), e = f.elements;
+  $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+  if (neuf) e.modele.onchange = () => { e.cases.value = MODELES[e.modele.value]; };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const base = Date.now(), nouvelles = e.cases.value.split('\n').map(x => x.trim()).filter(Boolean).map((nom, i) => ({ k: 'c' + (base + i).toString(36), nom }));
+    const gardees = neuf ? [] : t.cases.map(c => ({ k: c.k, nom: e['case_' + c.k].value.trim() }));
+    const perdue = gardees.find(c => !c.nom && idees(t.id, c.k).length);
+    if (perdue) { $('.erreur', f).textContent = `La case « ${t.cases.find(c => c.k === perdue.k).nom} » contient des idées. Supprimez-les d’abord.`; return; }
+    const cases = gardees.filter(c => c.nom).concat(nouvelles), nom = e.nom.value.trim();
+    if (!nom || !cases.length) { $('.erreur', f).textContent = 'Il faut un nom et au moins une case.'; return; }
+    const id = neuf ? 'tableau-' + B.nouvelId('reglages') : t.id, champs = Object.assign({ nom, aide: e.aide.value.trim(), cases }, signature());
+    fiche.close();
+    enregistre(neuf ? B.ecris('reglages', id, Object.assign({ genre: 'tableau', ordre: base }, champs)) : B.modifie('reglages', id, champs), neuf ? 'Tableau créé.' : 'Enregistré.');
+    if (neuf) location.hash = id;
+  };
+  if (!neuf) $('#supprimer').onclick = () => {
+    const l = [t].concat(idees(t.id)).map(x => { const d = Object.assign({}, x); delete d.id; return { coll: 'reglages', id: x.id, donnees: d }; });
+    if (!confirm(`Supprimer « ${t.nom} » et ${pluriel(l.length - 1, 'idée', 'idées')} pour toute l’équipe ?`)) return;
+    fiche.close(); location.hash = 'brouillons';
+    enregistre(Promise.all(l.map(x => B.supprime('reglages', x.id))));
+    if (navigator.onLine) dire('Tableau supprimé.', 'Annuler', () => enregistre(B.ecrisTout(l), 'Remis en place.'));
+  };
+  fiche.showModal(); e.nom.focus();
+}
+
+/* Ébauche du site : l'aperçu d'une page, chaque partie se touche pour être écrite */
+const SITE = [
+  ['nom', 'Nom du site', 'Le nom, même provisoire', 'Nom à trouver'], ['accroche', 'Phrase d’accueil', 'Ce que le visiteur doit comprendre en 5 secondes', 'Votre phrase d’accueil'],
+  ['intro', 'Présentation courte', 'Deux ou trois phrases', 'Expliquez en deux phrases ce que vous proposez.'], ['bouton', 'Bouton', 'Ce que vous voulez que le visiteur fasse', 'Nous contacter'],
+  ['offre', 'Ce que vous proposez', 'Une idée par ligne : chaque ligne devient une case', 'Première idée\nDeuxième idée\nTroisième idée'], ['etapes', 'Comment ça se passe', 'Une étape par ligne, dans l’ordre', 'Première étape\nDeuxième étape\nTroisième étape'],
+  ['equipe', 'Qui vous êtes', 'Présentez l’équipe', 'Présentez l’équipe ici.'], ['contact', 'Contact', 'Comment vous joindre', 'Mail, téléphone, ville']];
+const COULEURS = { vert: ['Vert', '#17604f'], bleu: ['Bleu', '#1d4f91'], prune: ['Prune', '#6d2f5b'], brique: ['Brique', '#9c3d26'] };
+function pageSite() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const v = objet('site'), c = COULEURS[v.couleur] ? v.couleur : 'vert';
+  const zone = (k, html, balise) => `<${balise || 'div'} class="s-zone${v[k] ? '' : ' s-vide'}"><button data-site="${k}" aria-label="Écrire : ${ech(SITE.find(x => x[0] === k)[1])}"></button>${html}</${balise || 'div'}>`;
+  const t = k => v[k] || SITE.find(x => x[0] === k)[3], l = k => t(k).split('\n').map(x => x.trim()).filter(Boolean), para = k => l(k).map(x => `<p>${ech(x)}</p>`).join('');
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+    <div class="titre"><h2>Ébauche du site internet</h2><label class="couleur">Couleur<select id="couleur">${Object.entries(COULEURS).map(([k, x]) => `<option value="${k}"${k === c ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>
+    <p class="aide">Touchez une partie de la page pour l’écrire. Les textes en gris sont des exemples. C’est un brouillon pour l’équipe : personne d’autre ne le voit.</p>
+    <div class="s-page" style="--s:${COULEURS[c][1]}">
+      <div class="s-haut">${zone('nom', `<b>${ech(t('nom'))}</b>`)}</div>
+      <div class="s-une">${zone('accroche', `<p class="s-accroche">${ech(t('accroche'))}</p>`)}${zone('intro', para('intro'))}${zone('bouton', `<span class="s-bouton">${ech(t('bouton'))}</span>`)}</div>
+      ${zone('offre', `<h3>Ce que nous proposons</h3><div class="s-cases">${l('offre').map(x => `<p>${ech(x)}</p>`).join('')}</div>`, 'section')}
+      ${zone('etapes', `<h3>Comment ça se passe</h3><ol>${l('etapes').map(x => `<li>${ech(x)}</li>`).join('')}</ol>`, 'section')}
+      ${zone('equipe', `<h3>Qui sommes-nous</h3>${para('equipe')}`, 'section')}
+      ${zone('contact', `<h3>Contact</h3>${para('contact')}`, 'section')}
+    </div>`;
+  $('#couleur').onchange = ev => enregistre(garde('site', { couleur: ev.target.value }, 'site'));
+  p.querySelectorAll('[data-site]').forEach(b => { b.onclick = () => { const x = SITE.find(y => y[0] === b.dataset.site); ouvrirTexte(x[1], x[1], objet('site')[x[0]], n => enregistre(garde('site', { [x[0]]: n }, 'site'), 'Enregistré.'), null, x[2]); }; });
+}
+
+/* Essai de créneaux : des nombres seulement, jamais de noms de salariés */
+const CRENEAUX = [['lieu', 'Entreprise ou exemple', 'text', 'Exemple'], ['debut', 'Début du premier créneau', 'time', '09:00'], ['nombre', 'Nombre de créneaux', 'number', 3, 1, 20],
+  ['duree', 'Durée d’un créneau, en minutes', 'number', 40, 5, 180], ['pause', 'Temps entre deux créneaux, en minutes', 'number', 0, 0, 120], ['places', 'Places par créneau', 'number', 12, 1, 100], ['avant', 'Installation avant le premier, en minutes', 'number', 15, 0, 120]];
+const reglesCreneaux = () => { const v = objet('creneaux'); return Object.fromEntries(CRENEAUX.map(([k, , , d]) => [k, v[k] === undefined || v[k] === '' ? d : v[k]])); };
+const minutes = h => { const [a, b] = h.split(':').map(Number); return a * 60 + b; };
+const enHeure = m => `${Math.floor(m / 60) % 24} h ${deux(m % 60)}`;
+const enDuree = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + deux(m % 60) : ''}`;
+function pageCreneaux() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const r = reglesCreneaux(), v = objet('creneaux'), d0 = minutes(r.debut), pas = r.duree + r.pause, fin = d0 + pas * (r.nombre - 1) + r.duree;
+  const l = Array.from({ length: r.nombre }, (_, i) => ({ i, debut: d0 + pas * i, n: Math.min(v['i' + i] || 0, r.places) })), total = l.reduce((s, x) => s + x.n, 0);
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+    <div class="titre"><h2>Essai de créneaux</h2><button class="plein" id="regler">Changer les réglages</button></div>
+    <p class="aide">Pour voir une matinée chez un client et comparer plusieurs organisations. ${v.duree ? '' : 'Ce sont des valeurs d’exemple : rien n’est décidé.'}</p>
+    <p class="bilan"><b>${ech(r.lieu)}</b><br>Coach sur place de ${enHeure(d0 - r.avant)} à ${enHeure(fin)}, soit ${enDuree(fin - d0 + r.avant)}. ${pluriel(r.nombre * r.places, 'place', 'places')} en tout, ${pluriel(total, 'inscrit', 'inscrits')}.</p>
+    <ul class="lignes creneaux">${l.map(x => `<li class="ligne"><div><b>${enHeure(x.debut)} à ${enHeure(x.debut + r.duree)}</b><span class="petit">${x.n >= r.places ? 'Complet' : pluriel(r.places - x.n, 'place libre', 'places libres')}</span><i style="--part:${x.n / r.places}"></i></div>
+      <div class="compteur"><button data-moins="${x.i}" aria-label="Retirer un inscrit"${x.n ? '' : ' disabled'}>−</button><span>${x.n} sur ${r.places}</span><button data-plus="${x.i}" aria-label="Ajouter un inscrit"${x.n < r.places ? '' : ' disabled'}>+</button></div></li>`).join('')}</ul>
+    <p class="petit">On note seulement le nombre d’inscrits, pas les noms des salariés.</p>`;
+  const change = (i, n) => enregistre(garde('creneaux', { ['i' + i]: l[i].n + n }, 'creneaux'));
+  p.querySelectorAll('[data-plus]').forEach(b => { b.onclick = () => change(Number(b.dataset.plus), 1); });
+  p.querySelectorAll('[data-moins]').forEach(b => { b.onclick = () => change(Number(b.dataset.moins), -1); });
+  $('#regler').onclick = () => {
+    fiche.innerHTML = `<form method="dialog" id="fCreneaux"><div class="fiche-tete"><h2>Réglages des créneaux</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+      <div class="fiche-corps">${CRENEAUX.map(([k, nom, type, , min, max]) => `<label>${nom}<input name="${k}" type="${type}" required${type === 'number' ? ` min="${min}" max="${max}" inputmode="numeric"` : ''} value="${ech(r[k])}"></label>`).join('')}</div>
+      <div class="fiche-pied"><span></span><button class="plein">Enregistrer</button></div></form>`;
+    $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+    $('#fCreneaux').onsubmit = ev => { ev.preventDefault(); const e = ev.target.elements; enregistre(garde('creneaux', Object.fromEntries(CRENEAUX.map(([k, , type]) => [k, type === 'number' ? Number(e[k].value) : e[k].value.trim()])), 'creneaux'), 'Enregistré.'); fiche.close(); };
+    fiche.showModal();
+  };
 }
 
 /* ---------- Fichiers ---------- */

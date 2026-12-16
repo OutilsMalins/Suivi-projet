@@ -118,8 +118,30 @@ with sync_playwright() as p:
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux),d=JSON.parse(e.docs['reglages/bmc']);d.b1='Version de l’autre';d.b5='Forfait';e.docs['reglages/bmc']=JSON.stringify(d);localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.click('#fBloc .plein'); att('les deux textes sont gardés')
     d = docs('reglages')['reglages/bmc']; ok('deux personnes sur le même bloc : rien d’effacé', d['b1'] == 'Ma version\nVersion de l’autre' and d['b5'] == 'Forfait')
     g.evaluate("window.print=()=>{window.papier=document.querySelector('#impression').innerText+'|'+document.title}"); g.click('#imprimerBmc'); ok('BMC imprimé : les 9 blocs', all(f'{i}. ' in g.evaluate('papier') for i in range(1, 10)) and 'Ma version' in g.evaluate('papier') and '|BMC ' in g.evaluate('papier'))
-    g.goto(URL + '#accueil'); g.reload(); att('démarches faites'); aller('brouillons'); ok('carte à jour dans les brouillons', '2 blocs remplis sur 9' in g.inner_text('#carteBmc'))
+    g.goto(URL + '#accueil'); g.reload(); att('démarches faites'); aller('brouillons'); ok('carte à jour dans les brouillons', '2 blocs remplis sur 9' in g.inner_text('#cartesOutils'))
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);delete e.docs['reglages/bmc'];localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(50)
+
+    # tableaux d'idées : SONCASE, puis un tableau créé par un éditeur
+    relance = "localStorage.faux=JSON.stringify(e);FAUX.relance()"
+    g.click('a[href="#soncase"]'); g.wait_for_selector('.cases'); ok('SONCASE : 7 cases, onglet Brouillons allumé', g.locator('.case-idees').count() == 7 and g.inner_text('nav a[aria-current]') == 'Brouillons')
+    g.fill('[data-ajoute=s5] input', 'Prix <b>connu</b>'); g.press('[data-ajoute=s5] input', 'Enter'); att('Prix <b>connu</b>', '[data-bloc=s5]'); ok('idée ajoutée, champ vidé, texte non exécuté', g.input_value('[data-ajoute=s5] input') == '')
+    g.fill('[data-ajoute=s1] input', 'je suis en train')
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);e.docs['reglages/idee-x']=JSON.stringify({genre:'idee',tableau:'soncase',bloc:'s5',nom:'Idée d’Alix',ordre:1,v_alix_test_fr:true});%s}" % relance); att('Idée d’Alix'); ok('une idée arrive d’ailleurs : ce que j’écris reste', g.input_value('[data-ajoute=s1] input') == 'je suis en train')
+    g.click('[data-accord=idee-x]'); att('D’accord 2'); ok('« D’accord » s’ajoute à celui de l’autre', docs('reglages')['reglages/idee-x']['v_alix_test_fr'] and docs('reglages')['reglages/idee-x']['v_basile_test_fr'])
+    g.click('[data-accord=idee-x]'); att('D’accord 1'); g.click('[data-idee=idee-x]'); g.fill('#fTexte [name=texte]', 'Idée corrigée'); g.click('#fTexte .plein'); att('Idée corrigée'); g.click('[data-idee=idee-x]'); g.click('#supprimer'); g.wait_for_timeout(60); ok('idée supprimée', 'reglages/idee-x' not in docs('reglages')); g.click('#avis button'); att('Idée corrigée', '.cases'); ok('et remise', True)
+    g.click('#imprimerTableau'); ok('tableau imprimé', 'Idée corrigée (1 d’accord)' in g.evaluate('document.querySelector("#impression").innerText||document.querySelector("#impression").textContent'))
+    aller('brouillons'); g.click('#nouveauTableau'); g.fill('[name=nom]', 'Choix du nom'); g.select_option('[name=modele]', 'Pour et contre'); g.click('#fTableau .plein'); g.wait_for_selector('.cases'); ok('un éditeur crée son tableau', g.locator('.case-idees h3').all_inner_texts() == ['Pour', 'Contre', 'À vérifier'])
+    g.locator('[data-ajoute] input').first.fill('Court'); g.keyboard.press('Enter'); att('Court', '.cases')
+    g.click('#reglerTableau'); g.locator('[name^=case_]').first.fill(''); g.click('#fTableau .fiche-pied .plein'); att('contient des idées'); g.locator('[name^=case_]').first.fill('Avantages'); g.locator('[name^=case_]').nth(2).fill(''); g.fill('[name=cases]', 'Prix'); g.click('#fTableau .fiche-pied .plein'); att('Avantages')
+    ok('cases renommées, retirées, ajoutées, idées gardées', g.locator('.case-idees h3').all_inner_texts() == ['Avantages', 'Contre', 'Prix'] and 'Court' in g.locator('.case-idees').first.inner_text())
+    aller('brouillons'); ok('le tableau a sa carte', 'Choix du nom\n1 idée' in g.inner_text('#cartesOutils')); g.click('#cartesOutils a:has-text("Choix du nom")'); g.click('#reglerTableau'); g.click('#supprimer'); att('Tableau supprimé'); g.wait_for_timeout(60); ok('tableau supprimé avec ses idées', not [k for k, v in docs('reglages').items() if v.get('genre') == 'tableau' or v.get('nom') == 'Court']); g.click('#avis button'); att('Choix du nom'); ok('et remis avec ses idées', any(v.get('nom') == 'Court' for v in docs('reglages').values()))
+    # ébauche du site
+    aller('site'); g.click('[data-site=accroche]'); g.fill('#fTexte [name=texte]', 'Bouger <i>au travail</i>'); g.click('#fTexte .plein'); att('Bouger <i>au travail</i>', '.s-page'); g.click('[data-site=offre]'); g.fill('#fTexte [name=texte]', 'Un\nDeux'); g.click('#fTexte .plein'); att('Deux', '.s-page'); g.select_option('#couleur', 'bleu'); g.wait_for_timeout(60)
+    ok('site : textes, cases et couleur dans l’aperçu', g.locator('.s-cases p').all_inner_texts() == ['Un', 'Deux'] and docs('reglages')['reglages/site']['couleur'] == 'bleu' and '#1d4f91' in g.get_attribute('.s-page', 'style'))
+    # essai de créneaux
+    aller('creneaux'); ok('créneaux : exemple calculé', all(x in g.inner_text('#page') for x in ('valeurs d’exemple', '9 h 00 à 9 h 40', '10 h 20 à 11 h 00', 'de 8 h 45 à 11 h 00, soit 2 h 15', '36 places')))
+    g.click('[data-plus="0"]'); att('1 sur 12'); att('valeurs d’exemple'); g.click('#regler'); g.fill('[name=duree]', '35'); g.fill('[name=pause]', '10'); g.fill('[name=places]', '1'); g.click('#fCreneaux .plein'); att('9 h 45 à 10 h 20'); ok('créneaux : réglages changés, complet', 'Complet' in g.inner_text('#page') and g.locator('[data-plus="0"]').is_disabled() and 'de 8 h 45 à 11 h 05, soit 2 h 20' in g.inner_text('#page'))
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs)if(k.startsWith('reglages/')&&k!=='reglages/app')delete e.docs[k];%s}" % relance); g.wait_for_timeout(60)
 
     # fichiers : 2 Mo = 3 morceaux
     contenu = bytes(i * 7 % 256 for i in range(2_000_000)); aller('fichiers')
@@ -149,7 +171,7 @@ with sync_playwright() as p:
     g.locator('[data-oter]').first.click(); g.wait_for_timeout(100); g.locator('[data-oter]').first.click(); g.wait_for_timeout(100)
     ok('deux fichiers dans la corbeille, morceaux gardés', 'Corbeille (2)' in g.inner_text('#listeF') and [k for k in g.evaluate('FAUX.docs()') if '/morceaux/' in k])
     if not g.query_selector('#corbeille[open]'): g.click('#corbeille summary')
-    g.locator('[data-effacer]').first.click(); g.wait_for_timeout(150); ok('supprimer pour de bon', len(docs('fichiers')) == 1)
+    g.locator('[data-effacer]').first.click(); g.wait_for_timeout(600); ok('supprimer pour de bon', len(docs('fichiers')) == 1)
     g.evaluate(r"()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){if(/^fichiers\/[^/]+$/.test(k)){const d=JSON.parse(e.docs[k]);d.corbeille.le-=31*864e5;e.docs[k]=JSON.stringify(d)}}localStorage.faux=JSON.stringify(e);FAUX.relance()}")
     g.wait_for_timeout(200); ok('après 30 jours : effacé avec ses morceaux', not [k for k in g.evaluate('FAUX.docs()') if k.startswith('fichiers/')])
 

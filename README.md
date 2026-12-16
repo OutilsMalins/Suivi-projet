@@ -40,6 +40,12 @@ Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celu
 Le Business Model Canvas en 9 blocs est dans l'onglet Brouillons (`#bmc`), avec la numérotation et la disposition de la CCI Savoie.
 Il y en a un seul, rangé dans `reglages/bmc` (champs `b1` à `b9`). Il s'imprime en A4 paysage.
 
+## Outils à ouvrir (onglet Brouillons)
+
+- **Tableaux d'idées** (`#soncase`, `#tableau-…`) : chacun ajoute ses idées et dit « D'accord ». Tout éditeur peut créer un tableau, sans toucher au code. Une idée = un document `reglages/idee-…`.
+- **Ébauche du site** (`#site`) : l'aperçu d'une page dont on écrit les textes. Visible par l'équipe seulement.
+- **Essai de créneaux** (`#creneaux`) : horaires et nombre d'inscrits. Jamais de noms de salariés.
+
 ## Limites
 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
