@@ -308,6 +308,8 @@ function pageAccueil() {
 
   p.innerHTML = `
     ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
+    ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
+      <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
     ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour retrouver les démarches à votre nom<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
       <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
@@ -336,6 +338,8 @@ function pageAccueil() {
   const fn = $('#fNom'); if (fn) fn.onsubmit = ev => { ev.preventDefault(); enregistre(B.modifie('membres', etat.qui.mail, { nom: fn.nom.value.trim() }), 'Prénom enregistré.'); };
   const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
   const au = $('#autoriser'); if (au) au.onclick = copieAvecAccord;
+  brancherTuto(p);
+  const pt = $('#plusTard'); if (pt) pt.onclick = () => { retenir('tuto_vu', '1'); $('#blocInstaller').remove(); dire('Le mode d’emploi reste dans Équipe et compte.'); };
   p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => {
     const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);
     if (x) ouvrir(o, x); else location.hash = o;
@@ -1150,6 +1154,82 @@ function pageCreneaux() {
   };
 }
 
+/* ---------- Installer l'appli (mode d'emploi) ---------- */
+// Chrome, Edge et Android proposent parfois d'installer en un clic : on garde cette proposition pour le bouton.
+let proposition = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); proposition = e; document.querySelectorAll('.installer-direct').forEach(b => { b.hidden = false; }); });
+addEventListener('appinstalled', () => { proposition = null; retenir('tuto_vu', '1'); const b = $('#blocInstaller'); if (b) b.remove(); });
+const installee = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function appareil() {
+  const u = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iphone';
+  return /Android/.test(u) ? 'android' : 'ordi';
+}
+// Petits dessins : la barre du navigateur, et une flèche rouge vers l'endroit où appuyer.
+const FLECHE = '<path d="M0 0l-7 -12h14z" fill="#d22d1e"/>';
+const DESSINS = {
+  ordi: `<svg viewBox="0 0 340 92" role="img" aria-label="La barre d’adresse, avec l’icône d’installation tout à droite">
+    <rect x="1" y="34" width="338" height="56" rx="8" fill="#eef1f0" stroke="#c9d3ce"/>
+    <circle cx="20" cy="62" r="4" fill="#9aa8a2"/><circle cx="36" cy="62" r="4" fill="#9aa8a2"/>
+    <rect x="52" y="48" width="250" height="28" rx="14" fill="#fff" stroke="#c9d3ce"/>
+    <text x="68" y="67" font-size="13" fill="#52655d">outilsmalins.github.io/…</text>
+    <g transform="translate(270 52)" fill="none" stroke="#14251f" stroke-width="1.8"><rect x="0" y="2" width="20" height="14" rx="2"/><path d="M10 5v7m-3-3l3 3 3-3M6 19h8"/></g>
+    <text x="320" y="67" font-size="18" fill="#52655d" text-anchor="middle">⋮</text>
+    <g transform="translate(280 42)">${FLECHE}<path d="M0 -10v-24" stroke="#d22d1e" stroke-width="4"/></g>
+    <text x="272" y="14" font-size="13" font-weight="700" fill="#d22d1e" text-anchor="end">cliquez ici</text></svg>`,
+  iphone: `<svg viewBox="0 0 340 100" role="img" aria-label="La barre du bas de Safari, avec le bouton Partager">
+    <rect x="1" y="40" width="338" height="58" rx="10" fill="#eef1f0" stroke="#c9d3ce"/>
+    <g fill="none" stroke="#0e5f52" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M40 60l-9 9 9 9"/><path d="M95 60l9 9-9 9"/>
+      <path d="M163 66h-5v20h24v-20h-5M170 56v20m-6 -14l6 -6 6 6"/>
+      <path d="M230 62c6-3 12-3 16 0v20c-4-3-10-3-16 0zm16 0c4-3 10-3 16 0v20c-6-3-12-3-16 0"/>
+      <rect x="292" y="60" width="16" height="16" rx="3"/><rect x="297" y="65" width="16" height="16" rx="3"/></g>
+    <g transform="translate(170 50)">${FLECHE}<path d="M0 -10v-22" stroke="#d22d1e" stroke-width="4"/></g>
+    <text x="182" y="16" font-size="13" font-weight="700" fill="#d22d1e">Partager</text></svg>`,
+  android: `<svg viewBox="0 0 340 92" role="img" aria-label="La barre de Chrome, avec le menu à trois points tout à droite">
+    <rect x="1" y="34" width="338" height="56" rx="8" fill="#eef1f0" stroke="#c9d3ce"/>
+    <rect x="14" y="48" width="270" height="28" rx="14" fill="#fff" stroke="#c9d3ce"/>
+    <text x="30" y="67" font-size="13" fill="#52655d">outilsmalins.github.io/Suivi-projet</text>
+    <g fill="#14251f"><circle cx="314" cy="53" r="2.6"/><circle cx="314" cy="62" r="2.6"/><circle cx="314" cy="71" r="2.6"/></g>
+    <g transform="translate(314 44)">${FLECHE}<path d="M0 -10v-26" stroke="#d22d1e" stroke-width="4"/></g>
+    <text x="300" y="14" font-size="13" font-weight="700" fill="#d22d1e" text-anchor="end">touchez ici</text></svg>`
+};
+const ETAPES = {
+  ordi: ['Ouvrez l’appli dans <b>Chrome</b> ou <b>Edge</b>. (Firefox ne sait pas installer d’appli.)',
+    `Tout à droite de la barre d’adresse, cliquez sur la petite icône d’installation (un écran avec une flèche).${DESSINS.ordi}`,
+    'Cliquez sur <b>Installer</b>. L’appli s’ouvre dans sa propre fenêtre et se range avec vos autres programmes. Vous pouvez l’épingler à la barre des tâches.',
+    'Pas d’icône ? Ouvrez le menu <b>⋮</b> (Chrome) ou <b>…</b> (Edge) tout en haut à droite et cherchez <b>Installer</b>. Dans Chrome, c’est parfois dans <b>Caster, enregistrer et partager</b>. Dans Edge, dans <b>Applications</b>.',
+    'Sur Mac avec Safari : menu <b>Fichier</b>, puis <b>Ajouter au Dock</b>.'],
+  iphone: ['Ouvrez l’appli dans <b>Safari</b>.',
+    `Touchez le bouton <b>Partager</b> : un carré avec une flèche vers le haut, en bas de l’écran (en haut sur iPad). Vous ne le voyez pas ? Touchez d’abord <b>⋯</b>.${DESSINS.iphone}`,
+    'Faites défiler et touchez <b>Sur l’écran d’accueil</b>. Pas dans la liste ? Touchez <b>Plus</b> pour la voir en entier.',
+    'Touchez <b>Ajouter</b>. L’icône « Suivi projet » apparaît sur votre écran d’accueil. La première fois, il faudra peut-être vous reconnecter.'],
+  android: ['Ouvrez l’appli dans <b>Chrome</b>.',
+    `Touchez le menu <b>⋮</b> tout en haut à droite.${DESSINS.android}`,
+    'Touchez <b>Installer l’appli</b> ou <b>Ajouter à l’écran d’accueil</b>.',
+    'Touchez <b>Installer</b>. L’icône « Suivi projet » apparaît sur votre écran d’accueil.']
+};
+const NOMS_APPAREILS = { ordi: 'Ordinateur', iphone: 'iPhone ou iPad', android: 'Android' };
+function brancherTuto(r) { r.querySelectorAll('[data-tuto]').forEach(b => { b.onclick = () => ouvrirTuto(appareil()); }); }
+function ouvrirTuto(a) {
+  fiche.innerHTML = `<form method="dialog"><div class="fiche-tete"><h2>Installer l’appli</h2><button class="lien">Fermer</button></div>
+    <div class="fiche-corps tuto">
+      <div class="choix-appareil" role="group" aria-label="Appareil">${Object.keys(ETAPES).map(k => `<button type="button" data-appareil="${k}" aria-pressed="${k === a}">${NOMS_APPAREILS[k]}</button>`).join('')}</div>
+      <p class="installer-direct"${proposition ? '' : ' hidden'}><button type="button" class="plein" id="installerDirect">Installer maintenant</button><span class="petit">Un seul clic sur cet appareil. Sinon, suivez les étapes ci-dessous.</span></p>
+      <ol class="etapes">${ETAPES[a].map(e => `<li>${e}</li>`).join('')}</ol>
+      ${installee() ? '<p class="petit">Vous utilisez déjà l’appli installée sur cet appareil.</p>' : ''}
+    </div></form>`;
+  fiche.oncancel = null;
+  fiche.querySelectorAll('[data-appareil]').forEach(b => { b.onclick = () => ouvrirTuto(b.dataset.appareil); });
+  $('#installerDirect').onclick = async () => {
+    if (!proposition) return;
+    const p = proposition; proposition = null; p.prompt();
+    const { outcome } = await p.userChoice.catch(() => ({}));
+    if (outcome === 'accepted') { fiche.close(); dire('Appli installée.'); }
+  };
+  if (!fiche.open) fiche.showModal();
+}
+
 /* ---------- Fichiers ---------- */
 function pageFichiers() {
   $('#page').innerHTML = `
@@ -1301,8 +1381,11 @@ function pageEquipe() {
       <p>Une copie de tous les onglets, que vous seul voyez ici. Les fichiers envoyés ne sont pas dedans.</p>
       <p class="actions"><button class="lien" id="copie">Télécharger la copie</button><label class="lien">Importer une copie<input type="file" id="import" accept=".json,application/json" hidden></label></p>
       <h3 class="sous-titre">Copie automatique</h3><div id="auto"></div></section>` : ''}
+    <section><h2>Installer l’appli</h2><p>${installee() ? 'L’appli est installée sur cet appareil.' : 'Pour avoir une icône sur votre ordinateur ou votre téléphone, comme une vraie appli.'}</p>
+      <p class="actions"><button class="lien" data-tuto>Voir comment faire</button></p></section>
     <section><h2>Mon compte</h2><p>Connecté avec ${ech(etat.qui.mail)}.</p><p class="actions"><button class="lien" id="sortir">Me déconnecter</button></p></section>`;
   if ($('#copie')) { $('#copie').onclick = sauvegarder; dessinerAuto(); }
+  brancherTuto($('#page'));
   $('#sortir').onclick = () => { history.replaceState(null, '', location.pathname); B.deconnexion(); };
   const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
   const f = $('#fInvite');

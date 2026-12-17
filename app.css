@@ -273,3 +273,13 @@ label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
   #impression p { margin: 0 0 5pt; }
   #impression ul { margin: 0 0 6pt; padding-left: 16pt; list-style: disc; }
 }
+
+/* Installer l'appli */
+.choix-appareil { display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-appareil button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--trait); border-radius: 20px; background: var(--feuille); color: var(--encre); font: inherit; font-weight: 600; cursor: pointer; }
+.choix-appareil button[aria-pressed=true] { background: var(--action); border-color: var(--action); color: #fff; }
+.installer-direct { display: grid; gap: 6px; justify-items: start; }
+.installer-direct[hidden] { display: none; }
+.etapes { display: grid; gap: 14px; margin: 0; padding-left: 24px; }
+.etapes li { padding-left: 4px; line-height: 1.45; }
+.etapes svg { display: block; width: 100%; max-width: 360px; margin-top: 10px; font-family: system-ui, sans-serif; }

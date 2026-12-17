@@ -48,6 +48,16 @@ with sync_playwright() as p:
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
     t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', '23 questions ouvertes', 'dont 19 à trancher', '2 outils en brouillon', 'Encore 2 à prendre')))
 
+    # mode d'emploi pour installer l'appli
+    ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))
+    g.click('#blocInstaller [data-tuto]'); g.wait_for_selector('.etapes')
+    ok('installer : ordinateur choisi d’office, avec le dessin et la flèche', 'Chrome' in g.inner_text('.etapes') and g.locator('.etapes svg').count() == 1 and g.get_attribute('[data-appareil=ordi]', 'aria-pressed') == 'true')
+    g.click('[data-appareil=iphone]'); ok('installer : étapes pour iPhone', 'Sur l’écran d’accueil' in g.inner_text('.etapes'))
+    g.click('[data-appareil=android]'); ok('installer : étapes pour Android', 'Ajouter à l’écran d’accueil' in g.inner_text('.etapes'))
+    g.click('#fiche .fiche-tete button'); g.click('#plusTard'); g.wait_for_selector('#blocInstaller', state='detached')
+    aller('equipe'); ok('installer : le mode d’emploi reste dans Équipe', g.locator('#page [data-tuto]').count() == 1); aller('accueil')
+    ok('plus tard : l’encadré ne revient pas', not g.query_selector('#blocInstaller'))
+
     # quelqu'un d'extérieur ne voit rien
     sortir(); compte('inconnu@test.fr'); g.evaluate("FAUX.confirme('inconnu@test.fr')"); g.click('#ok'); att('Pas encore d’invitation'); ok('personne non invitée : refusée', 'membres/inconnu@test.fr' not in docs('membres'))
     g.click('#sortir')
