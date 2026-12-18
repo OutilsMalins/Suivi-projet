@@ -1,6 +1,6 @@
 # Suivi du projet
 
-Appli web de suivi à plusieurs : réunions, démarches, rendez-vous, questions à trancher, infos et liens, brouillons, fichiers.
+Appli web de suivi à plusieurs : réunions, démarches, rendez-vous, questions, infos et liens, brouillons, fichiers.
 La page est hébergée par GitHub Pages. Les comptes, les données et les fichiers sont dans Firebase (offre gratuite Spark).
 
 **Ce dépôt est public : n'y mettre ni données du projet, ni adresse mail, ni copie de secours.**

@@ -34,7 +34,7 @@ const ONGLETS = {
       ['lieu', 'Lieu ou lien', 'texte'], ['retenu', 'Ce qu’on a retenu', 'long'], ['suite', 'Suite à donner', 'long']]
   },
   questions: {
-    nom: 'Questions', titre: 'Questions à trancher', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
+    nom: 'Questions', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
     aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
     champs: [
       ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
@@ -610,7 +610,7 @@ function ouvrir(o, x) {
 /* ---------- Réunions : le résumé, puis les fiches proposées à partir du résumé ---------- */
 // Une réunion est rangée dans « reglages » (id « reunion-… ») : les règles Firebase déjà publiées couvrent cet endroit.
 const reunions = () => D('reglages').filter(r => r.genre === 'reunion').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.ordre || 0) - (a.ordre || 0));
-const GENRES = { demarches: 'Démarche', questions: 'Question à trancher', rendezvous: 'Rendez-vous', bibliotheque: 'Info ou lien', '': 'Ne pas créer de fiche' };
+const GENRES = { demarches: 'Démarche', questions: 'Question', rendezvous: 'Rendez-vous', bibliotheque: 'Info ou lien', '': 'Ne pas créer de fiche' };
 const VERBES = ('acheter aller ameliorer analyser appeler apporter attendre avancer calculer chercher chiffrer choisir comparer completer comprendre confirmer constituer construire contacter continuer convenir corriger creer decider definir demander demarcher deposer determiner developper discuter donner echanger ecrire elaborer envoyer essayer estimer etablir etudier evaluer expliquer faire finaliser finir fixer identifier imprimer informer inscrire installer interroger inviter lancer lire lister mettre modifier montrer negocier noter obtenir organiser ouvrir parler partager payer planifier poser preciser prendre preparer presenter prevenir prevoir programmer proposer publier rappeler rassembler recevoir rechercher recontacter recuperer rediger reflechir regarder regler relancer relire remplir rencontrer renseigner repondre reprendre reserver reunir revenir revoir se signer simplifier solliciter soumettre suivre tester transmettre travailler trier trouver utiliser valider verifier visiter voir').split(' ');
 const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
 const SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
