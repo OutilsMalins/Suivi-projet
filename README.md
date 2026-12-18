@@ -41,6 +41,10 @@ Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celu
 
 L'accueil montre les 9 étapes de la création d'entreprise (de « Avant » à « Après la création », 78 cases). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
 
+Sous chaque case, « Notre réponse » (`r_<id>`, et `w_<id>` : qui l'a écrite) s'enregistre 1,5 s après la dernière touche et quand on quitte la case ; la page n'est pas redessinée pendant qu'on écrit. « Exporter en PDF » (une étape ou tout) imprime les réponses, les décisions, les démarches et les questions ouvertes, sans les cases « Pas pour nous ».
+
+Ranger d'un coup : dans Équipe, « Importer » accepte aussi un fichier `{"appli": "suivi-projet", "rangement": [{"coll": "demarches", "id": "…", "crea": "bmc"}]}`. Seul le champ `crea` des lignes qui existent change. Ce fichier contient des identifiants réels : il ne va jamais dans le dépôt.
+
 Les démarches et les questions ont un champ `crea` (« Étape de la création ») qui vaut la clé d'une étape (`avant`, `bmc`, `marche`, `previsionnel`, `statut`, `financement`, `bp`, `formalites`, `apres`) ou rien. Chaque étape de `#creation` liste ses démarches et ses questions, avec de quoi en ajouter ; les listes Démarches et Questions ont un filtre par étape ; le tri d'une réunion propose aussi l'étape.
 
 ## Outils à ouvrir (onglet Outils)

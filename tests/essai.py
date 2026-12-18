@@ -71,6 +71,21 @@ with sync_playwright() as p:
     aller('creation'); att('Les étapes de la création'); g.click('#etape-statut summary'); ok('la démarche apparaît dans son étape', g.locator('#etape-statut .lies [data-coche=dem010]').count() == 1)
     st0 = docs('demarches')['demarches/dem010']['statut']
     g.click('#etape-statut [data-coche=dem010]'); g.wait_for_timeout(80); ok('et se coche depuis l’étape', docs('demarches')['demarches/dem010']['statut'] == 'Fait')
+    # Notre réponse sous chaque case, puis le PDF de l'étape
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    g.fill('[data-rep=bm1]', 'Les familles du quartier.\nEt les écoles.'); g.locator('[data-rep=bm1]').blur(); g.wait_for_timeout(120)
+    cr = docs('reglages')['reglages/creation']; ok('réponse enregistrée en quittant la case', cr.get('r_bm1') == 'Les familles du quartier.\nEt les écoles.' and cr.get('w_bm1') == 'Alix')
+    g.fill('[data-rep=bm2]', 'Des ateliers'); g.wait_for_timeout(1800); ok('réponse enregistrée toute seule après 1,5 s', docs('reglages')['reglages/creation'].get('r_bm2') == 'Des ateliers')
+    g.locator('[data-rep=bm2]').blur(); g.wait_for_timeout(80)
+    g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-pdf=bmc]')
+    t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', '1. Le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and '2. L’étude de marché' not in t)
+    g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 9 étapes', all(e in t for e in ('Avant : l’idée', '6. Les formalités', 'Après la création')))
+    # Ranger d'après un fichier : seule l'étape change
+    rg = pathlib.Path(sys.argv[1]).parent / 'rangement-essai.json'
+    rg.write_text(json.dumps({'appli': 'suivi-projet', 'rangement': [{'coll': 'demarches', 'id': 'dem001', 'crea': 'marche'}, {'coll': 'questions', 'id': 'inexistante', 'crea': 'bmc'}]}), encoding='utf-8')
+    av = docs('demarches')['demarches/dem001']; aller('equipe'); g.set_input_files('#import', str(rg)); att('Rangement terminé : 1 ligne rangée')
+    ap = docs('demarches')['demarches/dem001']; ok('rangement : étape posée, rien d’autre de changé', ap['crea'] == 'marche' and all(ap.get(k) == av.get(k) for k in av if k != 'crea'))
+    g.evaluate("BASE.modifie('demarches', 'dem001', {crea: ''})"); rg.unlink()
     for qid, v in docs('questions').items():
         if v['nom'] == 'Qui fait les crêpes ?': g.evaluate(f"BASE.supprime('questions', '{qid.split('/')[1]}')")
     g.evaluate("([s, m]) => BASE.modifie('demarches', 'dem010', {crea: '', statut: s, majPar: m.majPar, majLe: m.majLe})", [st0, docs('demarches')['demarches/dem010']]); g.wait_for_timeout(80); aller('accueil')

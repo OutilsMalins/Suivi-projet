@@ -301,7 +301,7 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (o === 'creation') { if (['reglages', 'demarches', 'questions'].includes(c)) pageCreation(); }
+  else if (o === 'creation') { if (['reglages', 'demarches', 'questions'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep]')) etat.creaEnAttente = true; else pageCreation(); } }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
@@ -445,7 +445,8 @@ function pageCreation() {
     return `<li class="ligne avec-coche${fait ? ' faite' : ''}${non ? ' pas-nous' : ''}">
       ${non ? '' : `<button class="coche" data-case="${id}" aria-pressed="${fait}" aria-label="${fait ? 'Décocher' : 'Cocher'} : ${ech(texte)}"></button>`}
       <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
-        ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span></div></li>`;
+        ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span>
+        ${non ? '' : `<label class="reponse">Notre réponse<textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez trouvé ou décidé">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
   };
   // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
   const lies = e => {
@@ -460,7 +461,8 @@ function pageCreation() {
   };
   p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
     <div class="titre"><h2>Les étapes de la création</h2></div>
-    <p class="aide">Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
+    <p class="actions"><button class="bouton-clair" id="pdfTout">Exporter tout en PDF</button></p>
+    <p class="aide">Écrivez votre réponse sous chaque point : elle s’enregistre toute seule. « Exporter en PDF » met tout en forme, étape par étape. Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
     ${CREATION.map(e => { const n = compteEtape(e), ouvert = vise ? vise === e.k : premiere ? e === encours : ouvertes.has(e.k);
       return `<details class="etape-crea" id="etape-${e.k}" data-k="${e.k}"${ouvert ? ' open' : ''}>
         <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}">${n.faites} sur ${n.total}</span></summary>
@@ -469,12 +471,26 @@ function pageCreation() {
         ${e.outil ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
         <ul class="lignes">${e.cases.map(c => Array.isArray(c) ? uneCase(c) : `</ul><h3 class="sous-titre">${ech(c)}</h3><ul class="lignes">`).join('')}</ul>
         ${lies(e)}
+        <p><button class="lien" data-pdf="${e.k}">Exporter cette étape en PDF</button></p>
       </details>`; }).join('')}
     <p class="petit source">D’après les guides de Bpifrance Création, des CCI et d’Entreprendre Service Public.</p>`;
   const met = (id, v) => enregistre(garde('creation', { ['c_' + id]: v, ['q_' + id]: v ? monNom() : '', ['t_' + id]: v ? Date.now() : 0 }, 'creation'));
   p.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => met(b.dataset.case, o['c_' + b.dataset.case] === 'fait' ? '' : 'fait'); });
   p.querySelectorAll('[data-non]').forEach(b => { b.onclick = () => met(b.dataset.non, o['c_' + b.dataset.non] === 'non' ? '' : 'non'); });
   p.querySelectorAll('ul[data-coll]').forEach(u => brancherLignes(u, u.dataset.coll));
+  // Une réponse part 1,5 seconde après la dernière touche, et quand on quitte la case.
+  const sauve = t => {
+    const id = t.dataset.rep, v = t.value.trim();
+    if (v !== (objet('creation')['r_' + id] || '').trim()) enregistre(garde('creation', { ['r_' + id]: v, ['w_' + id]: v ? monNom() : '' }, 'creation'));
+  };
+  p.querySelectorAll('[data-rep]').forEach(t => {
+    let minuterie;
+    t.oninput = () => { clearTimeout(minuterie); minuterie = setTimeout(() => sauve(t), 1500); };
+    t.onchange = () => { clearTimeout(minuterie); sauve(t); };
+    t.onblur = () => { if (etat.creaEnAttente) { etat.creaEnAttente = false; setTimeout(() => { if (etat.onglet === 'creation' && !(document.activeElement && document.activeElement.matches('[data-rep]'))) pageCreation(); }, 0); } };
+  });
+  $('#pdfTout').onclick = () => imprimerCreation(CREATION);
+  p.querySelectorAll('[data-pdf]').forEach(b => { b.onclick = () => imprimerCreation(CREATION.filter(e => e.k === b.dataset.pdf)); });
   p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
   if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
 }
@@ -1049,6 +1065,28 @@ function imprimerReunion(r) {
     <h2>2. Qui fait quoi</h2>${quiFait}
     <h2>3. Questions encore ouvertes</h2>${lignesDe(r.questions).length ? `<ul>${lignesDe(r.questions).map(x => `<li>${ech(x)}</li>`).join('')}</ul>` : '<p>—</p>'}
     <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}`, `Compte rendu ${r.nom} ${r.date}`);
+}
+// Le récapitulatif des étapes de la création : réponses, décisions, démarches. Les cases « Pas pour nous » n'y sont pas.
+function imprimerCreation(etapes) {
+  const o = objet('creation'), paras = t => String(t || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${ech(x)}</p>`).join('');
+  const jour = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const corps = etapes.map(e => {
+    const parts = [{ titre: '', l: [] }];
+    e.cases.forEach(c => { if (Array.isArray(c)) parts[parts.length - 1].l.push(c); else parts.push({ titre: c, l: [] }); });
+    const blocs = parts.map(g => {
+      const l = g.l.filter(([id]) => o['c_' + id] !== 'non');
+      return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
+        ${o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : '<p class="i-vide">Pas encore de réponse.</p>'}</div>`).join('') : '';
+    }).join('');
+    const dem = D('demarches').filter(d => d.crea === e.k), qs = D('questions').filter(q => q.crea === e.k);
+    const decidees = qs.filter(q => q.decision), ouvertes = qs.filter(q => !q.decision && q.statut !== 'Tranchée'), n = compteEtape(e);
+    return `<section class="i-etape"><h2>${ech(e.nom)}</h2><p class="i-compte">${pluriel(n.faites, 'case cochée', 'cases cochées')} sur ${n.total}</p>${blocs}
+      ${decidees.length ? `<h3>Ce que nous avons décidé</h3><ul>${decidees.map(q => `<li><b>${ech(q.nom)}</b> ${ech(q.decision)}</li>`).join('')}</ul>` : ''}
+      ${dem.length ? `<h3>Démarches</h3><ul>${dem.map(d => `<li>${d.statut === 'Fait' ? 'Fait' : 'À faire'} : ${ech(d.nom)}${d.remarque ? ` (${ech(d.remarque)})` : ''}</li>`).join('')}</ul>` : ''}
+      ${ouvertes.length ? `<h3>Questions encore ouvertes</h3><ul>${ouvertes.map(q => `<li>${ech(q.nom)}</li>`).join('')}</ul>` : ''}</section>`;
+  }).join('');
+  imprimer(`<h1>Notre projet de création d’entreprise</h1><p class="i-date">Récapitulatif au ${jour}</p>${corps}`,
+    etapes.length === 1 ? `Création - ${etapes[0].court}` : 'Création d’entreprise - récapitulatif');
 }
 // Remplace la page par ce contenu le temps de l'impression. Le nom proposé pour le PDF est le titre.
 function imprimer(html, nom) {
@@ -1703,10 +1741,20 @@ async function dessinerAuto() {
   $('#copieMaintenant').onclick = copieAvecAccord;
   $('#arreterAuto').onclick = async () => { await dossierGarde(null); reglageAuto({}); dire('Copie automatique arrêtée.'); dessinerAuto(); };
 }
+// Un fichier de rangement ({appli, rangement: [{coll, id, crea}]}) ne change que l'étape de la création des lignes qui existent.
+// Pas de signature : ranger n'est pas modifier, et 40 lignes n'ont pas à remplir « Ce qui a changé ».
+async function rangerDepuis(l) {
+  const ok = l.filter(x => ['demarches', 'questions'].includes(x.coll) && D(x.coll).some(y => y.id === x.id) && (!x.crea || CREATION.some(e => e.k === x.crea)));
+  if (!ok.length) throw new Error('Rien à ranger dans ce fichier : les lignes n’existent pas dans l’appli.');
+  if (!confirm(`${pluriel(ok.length, 'ligne va être rangée', 'lignes vont être rangées')} dans une étape de la création. Rien d’autre ne change. Continuer ?`)) return;
+  await B.modifieTout(ok.map(x => ({ coll: x.coll, id: x.id, champs: { crea: x.crea || '' } })));
+  dire(`Rangement terminé : ${pluriel(ok.length, 'ligne rangée', 'lignes rangées')}.`);
+}
 async function importer(f) {
   if (!f) return;
   try {
     let j; try { j = JSON.parse(await f.text()); } catch (e) { throw new Error('Ce fichier n’est pas une copie du suivi.'); }
+    if (j.appli === 'suivi-projet' && Array.isArray(j.rangement)) return await rangerDepuis(j.rangement);
     if (j.appli !== 'suivi-projet' || !j.onglets) throw new Error('Ce fichier n’est pas une copie du suivi.');
     const l = [];
     A_COPIER.forEach(c => (j.onglets[c] || []).forEach(x => { const d = Object.assign({}, x); delete d.id; l.push({ coll: c, id: x.id, donnees: d }); }));
