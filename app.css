@@ -281,6 +281,7 @@ label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
   #impression .i-etat { font-weight: 400; color: #555; font-size: 9pt; }
   #impression .i-rep { padding-left: 10pt; border-left: 2pt solid #1f5fa8; }
   #impression .i-vide { color: #777; font-style: italic; }
+  #impression .i-avance td { padding: 2pt 12pt 2pt 0; border-bottom: 0.5pt solid #ccc; }
 }
 
 /* Installer l'appli */
@@ -348,3 +349,4 @@ a.etiquette-crea:hover { text-decoration: underline; }
 .depuis-outil { margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--balise); background: var(--feuille); font-size: 15px; }
 .depuis-outil ul { margin: 2px 0 6px; padding-left: 18px; list-style: disc; }
 .depuis-titre { margin-top: 4px; font-size: 14px; font-weight: 650; color: var(--encre); }
+.syn-etape label { font-weight: 650; }

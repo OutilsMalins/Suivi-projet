@@ -177,6 +177,23 @@ with sync_playwright() as p:
     t = g.evaluate('window.imprime') or ''; ok('compte rendu imprimable en 4 parties', all(x in t for x in ('Compte rendu de réunion', '1. Synthèse des échanges', '2. Qui fait quoi', 'Alix et Basile à confirmer ensemble', '3. Questions encore ouvertes', '4. Prochain rendez-vous', 'à confirmer')) and 'Ce que chacun prépare' not in t)
     g.click('[data-reunion]'); g.fill('[name=presents]', 'Alix, Basile'); g.click('button[value=garder]'); att('Présents : Alix, Basile'); ok('réunion modifiée, fiches toujours reliées', '11 fiches créées' in g.inner_text('#listeR'))
     g.click('#ajouter'); g.fill('[name=nom]', 'Courte'); g.fill('[name=quiFait]', 'Alix\nVérifier le budget'); g.click('button[value=trier]'); g.wait_for_selector('#fTri'); g.click('#creer'); att('1 fiche ajoutée'); g.wait_for_timeout(50); g.click('#avis button'); att('Fiches retirées'); g.wait_for_timeout(50); ok('annuler retire les fiches', len(docs('demarches')) == avant['demarches'] + 7)
+    # Une réunion rangée par étape : une partie de synthèse par étape cochée, les fiches prennent les étapes
+    g.click('#ajouter'); g.fill('[name=nom]', 'Par étapes'); ok('réunion : pas de partie d’étape avant de cocher', g.locator('.syn-etape:not([hidden])').count() == 0)
+    g.check('#fReunion input[name=crea][value=bmc]', force=True); g.check('#fReunion input[name=crea][value=marche]', force=True)
+    ok('réunion : une partie de synthèse par étape cochée', g.locator('.syn-etape:not([hidden])').count() == 2)
+    g.fill('[name=syn_bmc]', 'Les PME sont la cible. Faut-il viser aussi les mairies ?'); g.fill('[name=quiFait]', 'Alix\nAppeler deux RH')
+    g.click('button[value=trier]'); g.wait_for_selector('#fTri')
+    ok('tri : la question de l’étape BMC n’a que cette étape', g.locator('.tri', has_text='mairies').locator('input[name=crea]:checked').evaluate_all('l => l.map(i => i.value)') == ['bmc'])
+    ok('tri : la tâche a les étapes abordées', g.locator('.tri', has_text='Appeler deux RH').locator('input[name=crea]:checked').evaluate_all('l => l.map(i => i.value)') == ['bmc', 'marche'])
+    g.click('#creer'); att('fiches ajoutées'); g.wait_for_timeout(80)
+    ok('fiches créées dans leurs étapes', any(v.get('crea') == 'bmc' and 'mairies' in v['nom'] for v in docs('questions').values()) and any(v.get('crea') == 'bmc marche' and 'RH' in v['nom'] for v in docs('demarches').values()))
+    rp = next(v for k, v in docs('reglages').items() if v.get('nom') == 'Par étapes'); ok('réunion : étapes, synthèse par étape et avancement gardés', rp['etapes'] == 'bmc marche' and rp['syn_bmc'].startswith('Les PME') and len(rp['avancement']) == 9)
+    t = g.inner_text('#listeR'); ok('liste : étapes abordées', 'Étapes abordées :' in t and '1. Le BMC' in t)
+    g.locator('#listeR .ligne', has_text='Par étapes').locator('[data-imprimer]').click(); t = g.evaluate('window.imprime') or ''
+    ok('compte rendu : synthèse par étape et avancement', all(x in t for x in ('Étapes abordées : 1. Le BMC, 2. L’étude de marché', '1. Le BMC : décrire le projet en 9 cases', 'Les PME sont la cible.', '5. Où on en est dans la création')))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    ok('étape : la réunion et ce qu’elle en a dit', 'Par étapes' in g.inner_text('#etape-bmc .lies') and 'Les PME sont la cible.' in g.inner_text('#etape-bmc .lies'))
+    aller('reunions'); att('Par étapes')
     # on remet comme avant, pour la suite de l'essai
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='L’équipe')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
 

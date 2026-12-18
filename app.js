@@ -489,13 +489,15 @@ function pageCreation() {
     const outils = outilsPresents().filter(t => creaDe(creaOutil(t.id)).includes(e.k)), fich = D('fichiers').filter(f => !f.corbeille && ici(f));
     const nbOuv = qs.filter(q => q.statut === 'Ouverte').length;
     const partie = (titre, n, contenu) => n ? `<h3 class="sous-titre">${titre}</h3>${contenu}` : '';
-    const rien = !dem.length && !qs.length && !infos.length && !idees.length && !outils.length && !fich.length;
+    const reus = reunions().filter(r => etapesDe(r).includes(e.k));
+    const rien = !dem.length && !qs.length && !infos.length && !idees.length && !outils.length && !fich.length && !reus.length;
     return `<div class="lies">
       ${rien ? '<p class="petit">Rien n’est encore rangé dans cette étape : démarches, questions, infos, outils ou fichiers.</p>' : ''}
       ${partie(`Démarches <span>${dem.filter(d => d.statut !== 'Fait').length} à faire</span>`, dem.length, `<ul class="lignes" data-coll="demarches">${dem.map(d => ligneDemarche(d, true)).join('')}</ul>`)}
       ${partie(`Questions <span>${pluriel(nbOuv, 'ouverte', 'ouvertes')}</span>`, qs.length, `<ul class="lignes" data-coll="questions">${qs.map(q => ligne('questions', q)).join('')}</ul>`)}
       ${partie('Infos et liens', infos.length, `<ul class="lignes" data-coll="bibliotheque">${infos.map(x => ligne('bibliotheque', x)).join('')}</ul>`)}
       ${partie('Outils', outils.length + idees.length, `${outils.length ? `<p class="actions">${outils.map(t => `<a class="lien" href="#${ech(t.id)}">${ech(t.nom)}</a>`).join('')}</p>` : ''}${idees.length ? `<ul class="lignes" data-coll="brouillons">${idees.map(x => ligne('brouillons', x)).join('')}</ul>` : ''}`)}
+      ${partie('Réunions', reus.length, `<ul class="lignes">${reus.map(r => `<li class="ligne"><a class="lien" href="#reunions">${ech(r.nom)}</a> <span class="petit">${ech(dateFr(r.date, true))}</span>${r['syn_' + e.k] ? `<p class="note">${avecLiens(r['syn_' + e.k])}</p>` : ''}</li>`).join('')}</ul>`)}
       ${partie('Fichiers', fich.length, `<p class="actions">${fich.map(f => `<button class="lien" data-prendre="${ech(f.id)}">${ech(f.nom)}</button>`).join('')}</p>`)}
       <p class="actions"><button class="bouton-clair" data-ajoute="questions" data-k="${e.k}">Ajouter une question</button><button class="bouton-clair" data-ajoute="demarches" data-k="${e.k}">Ajouter une démarche</button><button class="bouton-clair" data-ajoute="bibliotheque" data-k="${e.k}">Ajouter une info ou un lien</button></p></div>`;
   };
@@ -942,15 +944,20 @@ function tache(s, eq, courant, modaleSeule) {
   return { genre: 'demarches', nom, qui: qui || 'À décider', texte: s, plus: corps.replace(/[.\s]+$/, '').length > nom.length + 3 ? s : '' };
 }
 const synthese = r => r.synthese !== undefined ? r.synthese : (r.resume || '');
+// Depuis les étapes de la création : la réunion dit quelles étapes elle aborde (etapes : « bmc marche »),
+// et sa synthèse peut avoir une partie par étape (syn_<étape>). « synthese » reste la partie générale.
+const textesEtapes = r => CREATION.filter(e => String(r['syn_' + e.k] || '').trim()).map(e => [e, String(r['syn_' + e.k]).trim()]);
+const etapesDe = r => creaDe([r.etapes].concat(textesEtapes(r).map(([e]) => e.k)).join(' ')).filter((k, i, l) => l.indexOf(k) === i)
+  .sort((a, b) => CREATION.findIndex(e => e.k === a) - CREATION.findIndex(e => e.k === b));
 function propositions(r) {
   const eq = equipe(), l = [], dateDe = s => (dateDans(plat(s), r.date) || {}).iso || '';
   const rdvTexte = String(r.objectif || '');
   const rdvDate = r.rdvDate || dateDe(rdvTexte), aConfirmer = !!r.rdvAConfirmer || /\ba confirmer\b/.test(plat(rdvTexte));
   // 1. Synthèse : seulement ce qui reste à trancher, et ce que quelqu'un « peut » ou « doit » faire.
-  lignesDe(synthese(r)).forEach(x => phrasesDe(x).forEach(s => {
-    if (QUESTION.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s });
-    else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s) })); }
-  }));
+  [[undefined, synthese(r)]].concat(textesEtapes(r).map(([e, t]) => [e.k, t])).forEach(([k, texte]) => lignesDe(texte).forEach(x => phrasesDe(x).forEach(s => {
+    if (QUESTION.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s, crea: k });
+    else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s), crea: k })); }
+  })));
   // 2. Qui fait quoi : un prénom seul sur sa ligne (ou « Alix : … ») vaut pour les lignes qui suivent.
   let courant = '';
   lignesDe(r.quiFait).forEach(x => {
@@ -977,6 +984,7 @@ function propositions(r) {
     if (QUESTION.test(plat(s)) && !/\ba confirmer\b/.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s });
     else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s) })); }
   }));
+  l.forEach(t => { if (t.crea === undefined) t.crea = t.genre === 'rendezvous' ? '' : etapesDe(r).join(' '); });
   return l;
 }
 
@@ -994,10 +1002,11 @@ function listeReunions() {
   const l = reunions();
   z.innerHTML = l.length ? `<ul class="lignes">${l.map(r => {
     const faites = (r.crees || []).map(c => Object.assign({ fiche: D(c.o).find(x => x.id === c.id) }, c)).filter(c => c.fiche);
-    const etapes = [...new Set([].concat(...faites.map(c => creaDe(c.fiche.crea))))].sort((a, b) => CREATION.findIndex(e => e.k === a) - CREATION.findIndex(e => e.k === b));
+    const etapes = creaDe(etapesDe(r).concat(...faites.map(c => creaDe(c.fiche.crea))).join(' ')).filter((k, i, l) => l.indexOf(k) === i).sort((a, b) => CREATION.findIndex(e => e.k === a) - CREATION.findIndex(e => e.k === b));
+    const resume = [synthese(r)].concat(textesEtapes(r).map(([e, t]) => e.court + ' : ' + t)).filter(x => String(x).trim()).join('\n');
     const fich = D('fichiers').filter(f => !f.corbeille && f.reunion === r.id);
     return `<li class="ligne"><button class="corps" data-reunion="${ech(r.id)}"><b>${ech(r.nom)}</b><span class="infos"><span>${ech(dateFr(r.date, true))}</span>${r.presents ? `<span>Présents : ${ech(r.presents)}</span>` : ''}</span></button>
-      ${synthese(r) ? `<p class="note resume">${avecLiens(synthese(r))}</p>` : ''}
+      ${resume ? `<p class="note resume">${avecLiens(resume)}</p>` : ''}
       ${faites.length ? `<details><summary>${pluriel(faites.length, 'fiche créée', 'fiches créées')}</summary><ul>${faites.map(c => `<li><button class="lien" data-va="${c.o}" data-id="${ech(c.id)}">${ech(c.fiche.nom)}</button> <span class="petit">${GENRES[c.o]}</span></li>`).join('')}</ul></details>` : ''}
       ${etapes.length ? `<p class="infos etapes-reunion"><span>Étapes abordées :</span>${etapes.map(k => `<a class="etiquette-crea" href="#creation" data-etape="${k}">${ech(courtDe(k))}</a>`).join('')}</p>` : ''}
       ${fich.length ? `<p class="infos"><span>${fich.length > 1 ? 'Fichiers :' : 'Fichier :'}</span>${fich.map(f => `<button class="lien" data-prendre="${ech(f.id)}">${ech(f.nom)}</button>`).join('')}</p>` : ''}
@@ -1029,7 +1038,7 @@ const CHAMPS_REUNION = ['nom', 'date', 'presents', 'synthese', 'quiFait', 'quest
 function ouvrirReunion(r) {
   const neuf = !r, cle = 'reunion_' + etat.qui.mail;
   let garde = {}; if (neuf) { try { garde = JSON.parse(retenir(cle)) || {}; } catch (e) { garde = {}; } }
-  const v = Object.assign({ nom: '', date: aujourdhui(), presents: '', synthese: '', quiFait: '', questions: '', rdvDate: '', rdvHeure: '', rdvAConfirmer: false, objectif: '' }, neuf ? garde : r);
+  const v = Object.assign({ nom: '', date: aujourdhui(), presents: '', etapes: '', synthese: '', quiFait: '', questions: '', rdvDate: '', rdvHeure: '', rdvAConfirmer: false, objectif: '' }, neuf ? garde : r);
   v.synthese = synthese(v);
   const exemple = gensConnus()[0] || 'Alix';
   const zone = (k, rows, aide, ph) => `<label>${aide}<textarea name="${k}" rows="${rows}" placeholder="${ech(ph)}">${ech(v[k])}</textarea></label>`;
@@ -1039,8 +1048,11 @@ function ouvrirReunion(r) {
       <label>Sujet<input name="nom" required value="${ech(v.nom)}" placeholder="Réunion de préparation"></label>
       <label>Date<input type="date" name="date" required value="${ech(v.date)}"></label>
       <label>Qui était là<input name="presents" value="${ech(v.presents)}"></label>
+      ${cochesCrea('Étapes abordées', etapesDe(v).join(' '))}
       <h3 class="partie">1. Synthèse des échanges</h3>
-      ${zone('synthese', 6, 'Ce qui s’est dit', 'Ce qui ressort de la réunion…')}
+      <p class="petit">Une partie par étape cochée au-dessus. Ce qui ne va dans aucune étape : « Général ».</p>
+      ${CREATION.map(e => `<div class="syn-etape" data-k="${e.k}">${zone('syn_' + e.k, 3, ech(e.court), 'Ce qui s’est dit sur cette étape…')}</div>`).join('')}
+      ${zone('synthese', 4, 'Général', 'Ce qui ressort de la réunion…')}
       <p class="petit">Aucune fiche n’est créée à partir de cette partie, sauf ce qui reste à préciser ou à trancher.</p>
       <h3 class="partie">2. Qui fait quoi</h3>
       ${zone('quiFait', 8, 'Le prénom seul sur une ligne, puis ses tâches en dessous', `${exemple}\nAppeler la mairie\nPréparer le budget`)}
@@ -1052,7 +1064,11 @@ function ouvrirReunion(r) {
       <label class="case"><input type="checkbox" name="rdvAConfirmer"${v.rdvAConfirmer ? ' checked' : ''}> Date à confirmer</label>
       ${zone('objectif', 4, 'Objectif du prochain rendez-vous', 'Construire ensemble une première offre…')}</div>
     <div class="fiche-pied">${neuf ? '<span></span>' : '<button type="button" class="lien danger" id="supprimer">Supprimer</button>'}<span class="fiche-choix"><button class="lien" value="garder">Enregistrer seulement</button><button class="plein" value="trier">Enregistrer et créer les fiches</button></span></div></form>`;
-  const f = $('#fReunion'), lire = () => Object.fromEntries(CHAMPS_REUNION.map(k => [k, k === 'rdvAConfirmer' ? f.elements[k].checked : f.elements[k].value.trim()]));
+  const f = $('#fReunion'), lire = () => Object.assign(Object.fromEntries(CHAMPS_REUNION.map(k => [k, k === 'rdvAConfirmer' ? f.elements[k].checked : f.elements[k].value.trim()])),
+    { etapes: creaCoches(f) }, Object.fromEntries(CREATION.map(e => ['syn_' + e.k, f.elements['syn_' + e.k].value.trim()])));
+  // Une partie de synthèse s'affiche pour chaque étape cochée (ou déjà écrite).
+  const montrer = () => f.querySelectorAll('.syn-etape').forEach(d => { d.hidden = !f.querySelector(`input[name=crea][value=${d.dataset.k}]`).checked && !f.elements['syn_' + d.dataset.k].value.trim(); });
+  f.addEventListener('change', ev => { if (ev.target.name === 'crea') montrer(); }); montrer();
   const depart = JSON.stringify(lire());
   // Un long compte rendu ne doit pas se perdre si le téléphone ferme l'appli : il est gardé sur l'appareil jusqu'à l'enregistrement.
   if (neuf) f.oninput = f.onchange = () => retenir(cle, JSON.stringify(lire()));
@@ -1065,6 +1081,8 @@ function ouvrirReunion(r) {
     if (!n.nom) { f.elements.nom.focus(); return; }
     const id = neuf ? 'reunion-' + B.nouvelId('reglages') : r.id;
     const complet = Object.assign({ genre: 'reunion', ordre: Date.now(), crees: [] }, r || {}, n, signature()); delete complet.id; delete complet.resume;
+    // Où on en est dans la création : photographié quand la réunion est enregistrée le jour même (ou pour la première fois).
+    if (neuf || n.date === aujourdhui() || !complet.avancement) Object.assign(complet, { avancement: CREATION.map(e => { const c = compteEtape(e); return [e.k, c.faites, c.total]; }), avancementLe: aujourdhui() });
     if (neuf) { enregistre(B.ecris('reglages', id, complet), trier ? '' : 'Réunion enregistrée.'); retenir(cle, ''); }
     else if (JSON.stringify(n) !== depart) enregistre(B.ecris('reglages', id, complet), trier ? '' : 'Enregistré.');
     fiche.close();
@@ -1092,7 +1110,7 @@ function ouvrirTri(r) {
       <div class="tri-detail"><label><span class="tri-nom"></span><textarea name="nom" rows="2">${ech(t.nom)}</textarea></label>
         ${cochesQui('Qui', t.qui)}
         <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label>
-        <div class="tri-crea">${cochesCrea('Étapes de la création', '')}</div></div></fieldset>`;
+        <div class="tri-crea">${cochesCrea('Étapes de la création', t.crea)}</div></div></fieldset>`;
   fiche.innerHTML = `<form method="dialog" id="fTri">
     <div class="fiche-tete"><h2>Fiches proposées</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps"><p>Vérifiez, corrigez, puis ajoutez. Rien n’est créé avant.</p>${props.map(bloc).join('')}</div>
@@ -1144,10 +1162,12 @@ function imprimerReunion(r) {
     return n ? `<h3>${ech(x.slice(0, n[0].length).replace(/[\s:]+$/, ''))}</h3>${x.slice(n[0].length).trim() ? `<p>${ech(x.slice(n[0].length).trim())}</p>` : ''}` : `<p>${ech(x)}</p>`;
   }).join('') || '<p>—</p>';
   imprimer(`<h1>Compte rendu de réunion</h1><p class="i-sujet">${ech(r.nom)}</p><p>${ech(jour(r.date))}</p>${r.presents ? `<p>Participants : ${ech(r.presents)}</p>` : ''}
-    <h2>1. Synthèse des échanges</h2>${paras(synthese(r))}
+    ${etapesDe(r).length ? `<p>Étapes abordées : ${ech(etapesDe(r).map(courtDe).join(', '))}</p>` : ''}
+    <h2>1. Synthèse des échanges</h2>${textesEtapes(r).map(([e, t]) => `<h3>${ech(e.nom)}</h3>${paras(t)}`).join('')}${textesEtapes(r).length && synthese(r).trim() ? '<h3>Général</h3>' : ''}${textesEtapes(r).length && !synthese(r).trim() ? '' : paras(synthese(r))}
     <h2>2. Qui fait quoi</h2>${quiFait}
     <h2>3. Questions encore ouvertes</h2>${lignesDe(r.questions).length ? `<ul>${lignesDe(r.questions).map(x => `<li>${ech(x)}</li>`).join('')}</ul>` : '<p>—</p>'}
-    <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}`, `Compte rendu ${r.nom} ${r.date}`);
+    <h2>4. Prochain rendez-vous</h2>${r.rdvDate ? `<p><b>${ech(jour(r.rdvDate))}${r.rdvHeure ? ' à ' + ech(r.rdvHeure.replace(':', ' h ')) : ''}${r.rdvAConfirmer ? ', à confirmer' : ''}</b></p>` : ''}${paras(r.objectif)}
+    ${r.avancement ? `<h2>5. Où on en est dans la création</h2><p>Au ${ech(jour(r.avancementLe))}.</p><table class="i-avance"><tbody>${r.avancement.filter(([k]) => CREATION.some(e => e.k === k)).map(([k, f, t]) => `<tr><td>${ech(courtDe(k))}</td><td>${f} sur ${t}</td></tr>`).join('')}</tbody></table>` : ''}`, `Compte rendu ${r.nom} ${r.date}`);
 }
 // Le récapitulatif des étapes de la création : réponses, décisions, démarches. Les cases « Pas pour nous » n'y sont pas.
 function imprimerCreation(etapes) {
@@ -1169,6 +1189,7 @@ function imprimerCreation(etapes) {
       ${decidees.length ? `<h3>Ce que nous avons décidé</h3><ul>${decidees.map(q => `<li><b>${ech(q.nom)}</b> ${ech(q.decision)}</li>`).join('')}</ul>` : ''}
       ${dem.length ? `<h3>Démarches</h3><ul>${dem.map(d => `<li>${d.statut === 'Fait' ? 'Fait' : 'À faire'} : ${ech(d.nom)}${d.remarque ? ` (${ech(d.remarque)})` : ''}</li>`).join('')}</ul>` : ''}
       ${ouvertes.length ? `<h3>Questions encore ouvertes</h3><ul>${ouvertes.map(q => `<li>${ech(q.nom)}</li>`).join('')}</ul>` : ''}
+      ${(l => l.length ? `<h3>Ce qui s’est dit en réunion</h3><ul>${l.map(r => `<li><b>${ech(r.nom)}, ${ech(dateFr(r.date))}</b> : ${ech(r['syn_' + e.k])}</li>`).join('')}</ul>` : '')(reunions().filter(r => String(r['syn_' + e.k] || '').trim()))}
       ${infos.length ? `<h3>Infos et liens</h3><ul>${infos.map(x => `<li><b>${ech(x.nom)}</b>${x.info ? ' ' + ech(x.info) : ''}${x.lien ? ' ' + ech(x.lien) : ''}</li>`).join('')}</ul>` : ''}
       ${outils.length ? `<h3>Outils</h3><ul>${outils.map(n => `<li>${ech(n)}</li>`).join('')}</ul>` : ''}
       ${fich.length ? `<h3>Fichiers</h3><ul>${fich.map(f => `<li>${ech(f.nom)}</li>`).join('')}</ul>` : ''}</section>`;
