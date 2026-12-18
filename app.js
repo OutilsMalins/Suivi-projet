@@ -239,16 +239,45 @@ function demarrer() {
 }
 
 /* ---------- Cadre et navigation ---------- */
+// Petites icônes dessinées au trait, une par onglet.
+const ICONES = {
+  accueil: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
+  reunions: '<path d="M4 4h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3.5V15H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M18 8h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1v3l-3.5-3H12"/>',
+  demarches: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L8 4.5M3.5 12l1.5 1.5L8 10.5M3.5 18l1.5 1.5L8 16.5"/>',
+  rendezvous: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  questions: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .9-1 1.6v.4M12 17h.01"/>',
+  bibliotheque: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  brouillons: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.4 10.9c.8.6 1.4 1.5 1.4 2.5v.6h4v-.6c0-1 .6-1.9 1.4-2.5A6 6 0 0 0 12 3z"/>',
+  fichiers: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
+  plus: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  ajouter: '<path d="M12 5v14M5 12h14"/>'
+};
+const icone = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
+// Le logo : le sol de gymnase de l'icône de l'appli.
+const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0e4f45"/><path d="M0 8.5h32M0 16h32M0 23.5h32" stroke="#fff" stroke-width="1.6"/><circle cx="21" cy="12.2" r="2.6" fill="#ffc933"/><circle cx="9.5" cy="19.8" r="2.6" fill="#ffc933"/></svg>';
+// Sur téléphone, la barre du bas montre les onglets de tous les jours ; les autres sont sous « Plus ».
+const PRINCIPAUX = ['accueil', 'demarches', 'rendezvous', 'questions'];
 function cadre() {
+  const lien = o => `<a href="#${o}" data-o="${o}">${icone(o)}<span>${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</span></a>`;
   racine.innerHTML = `
     ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
     <header>
-      <div class="tete"><h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
-      <nav aria-label="Onglets">${ORDRE.map(o => `<a href="#${o}" data-o="${o}">${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</a>`).join('')}</nav>
+      <div class="tete">${LOGO}<h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
+      <nav aria-label="Onglets">
+        <div class="nav-principal">${PRINCIPAUX.map(lien).join('')}<button type="button" id="plus" aria-expanded="false" aria-controls="navPlus">${icone('plus')}<span>Plus</span></button></div>
+        <div class="nav-plus" id="navPlus">${ORDRE.filter(o => !PRINCIPAUX.includes(o)).concat('equipe').map(lien).join('')}</div>
+      </nav>
     </header>
     <p id="horsligne" hidden>Pas de connexion internet. Vous voyez les dernières données reçues.</p>
     <main id="page"></main>`;
   $('#compte').onclick = () => { location.hash = 'equipe'; };
+  const nav = $('nav'), plus = $('#plus');
+  const ouvrirPlus = oui => { nav.classList.toggle('ouvert', oui); plus.setAttribute('aria-expanded', oui); };
+  plus.onclick = ev => { ev.stopPropagation(); ouvrirPlus(!nav.classList.contains('ouvert')); };
+  nav.querySelectorAll('a').forEach(a => { a.addEventListener('click', () => ouvrirPlus(false)); });
+  document.addEventListener('click', ev => { if (!nav.contains(ev.target)) ouvrirPlus(false); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') ouvrirPlus(false); });
   reseau(); page();
 }
 const reseau = () => { const h = $('#horsligne'); if (h) h.hidden = navigator.onLine; };
@@ -261,11 +290,9 @@ addEventListener('hashchange', () => {
 });
 function page() {
   const o = etat.onglet;
-  document.querySelectorAll('nav a').forEach(a => {
-    const ici = a.dataset.o === (horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
-    if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
-    else a.removeAttribute('aria-current');
-  });
+  const actif = horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o;
+  document.querySelectorAll('nav a').forEach(a => { if (a.dataset.o === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $('#plus').classList.toggle('ici', !PRINCIPAUX.includes(actif));
   $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
   else if (o === 'fichiers') pageFichiers();
@@ -306,7 +333,9 @@ function pageAccueil() {
     .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
   const gens = options('demarches', 'qui').filter(q => dem.some(d => d.qui === q) || prenoms().includes(q));
 
+  const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   p.innerHTML = `
+    <section class="bonjour"><p>${ech(jour)}</p><h2>Bonjour${monNom() ? ' ' + ech(monNom()) : ''}</h2></section>
     ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
     ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
       <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
@@ -322,9 +351,9 @@ function pageAccueil() {
       }).join('')}
     </section>
     <section class="reperes">
-      <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
-      <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
-      <a href="#brouillons"><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></a>
+      <a href="#rendezvous">${icone('rendezvous')}<div><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></div></a>
+      <a href="#questions">${icone('questions')}<div><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></div></a>
+      <a href="#brouillons">${icone('brouillons')}<div><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></div></a>
     </section>
     ${blocChangements()}
     <section><h2>Mes démarches</h2>
@@ -389,7 +418,7 @@ function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }
 function pageListe(o) {
   const c = ONGLETS[o];
   $('#page').innerHTML = `
-    <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
+    <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${icone('ajouter')}${c.ajout}</button></div>
     <p class="aide">${c.aide}</p>
     ${o === 'brouillons' ? '<h3 class="sous-titre">À ouvrir et à remplir</h3><div id="cartesOutils"></div><h3 class="sous-titre">Autres outils, en projet</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
   $('#ajouter').onclick = () => ouvrir(o, null);
@@ -714,7 +743,7 @@ function propositions(r) {
 
 function pageReunions() {
   $('#page').innerHTML = `
-    <div class="titre"><h2>Réunions</h2><button class="plein" id="ajouter">Ajouter une réunion</button></div>
+    <div class="titre"><h2>Réunions</h2><button class="plein" id="ajouter">${icone('ajouter')}Ajouter une réunion</button></div>
     <p class="aide">Pendant la réunion, remplissez les 4 parties : synthèse, qui fait quoi, questions, prochain rendez-vous. L’appli propose ensuite les fiches. Vous vérifiez avant de les ajouter.</p>
     <div id="listeR"></div>`;
   $('#ajouter').onclick = () => ouvrirReunion(null);

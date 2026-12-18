@@ -48,6 +48,12 @@ with sync_playwright() as p:
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
     t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', '23 questions ouvertes', 'dont 19 à trancher', '2 outils en brouillon', 'Encore 2 à prendre')))
 
+    # téléphone : barre du bas, les autres onglets sous « Plus »
+    ok('barre du bas : 4 onglets et « Plus »', g.is_visible('.nav-principal a[data-o=questions]') and g.is_visible('#plus') and not g.is_visible('.nav-plus a[data-o=fichiers]'))
+    g.click('#plus'); ok('« Plus » ouvre les autres onglets', g.is_visible('.nav-plus a[data-o=fichiers]'))
+    g.click('.nav-plus a[data-o=fichiers]'); g.wait_for_selector('#depot'); ok('« Plus » se referme et l’onglet s’ouvre', not g.is_visible('.nav-plus a[data-o=fichiers]') and 'ici' in g.get_attribute('#plus', 'class'))
+    aller('accueil')
+
     # mode d'emploi pour installer l'appli
     ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))
     g.click('#blocInstaller [data-tuto]'); g.wait_for_selector('.etapes')
