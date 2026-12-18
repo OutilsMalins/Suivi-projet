@@ -160,7 +160,7 @@ const enRetard = d => d.pourLe && d.pourLe < aujourdhui() && d.statut !== 'Fait'
 /* ---------- Connexion ---------- */
 function cadreEntree(contenu) {
   arreter();
-  racine.innerHTML = `<main class="entree"><h1>Suivi du projet</h1><div class="entree-corps">${contenu}</div></main>`;
+  racine.innerHTML = `<main class="entree"><h1>${LOGO}Suivi du projet</h1><div class="entree-corps">${contenu}</div></main>`;
 }
 function ecranConnexion(mode) {
   const creer = mode === 'creer', oubli = mode === 'oubli';
@@ -266,31 +266,38 @@ const ICONES = {
   brouillons: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.4 10.9c.8.6 1.4 1.5 1.4 2.5v.6h4v-.6c0-1 .6-1.9 1.4-2.5A6 6 0 0 0 12 3z"/>',
   fichiers: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
-  ajouter: '<path d="M12 5v14M5 12h14"/>'
+  ajouter: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
 };
 const icone = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 // Le logo : le sol de gymnase de l'icône de l'appli.
 const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0e4f45"/><path d="M0 8.5h32M0 16h32M0 23.5h32" stroke="#fff" stroke-width="1.6"/><circle cx="21" cy="12.2" r="2.6" fill="#ffc933"/><circle cx="9.5" cy="19.8" r="2.6" fill="#ffc933"/></svg>';
-// Chaque onglet a sa couleur : on la retrouve sur sa tuile de l'accueil et en tête de sa page.
-const TEINTES = { accueil: 'sol', reunions: 'violet', demarches: 'vert', rendezvous: 'bleu-f', questions: 'orange-f', bibliotheque: 'canard', brouillons: 'jaune-f', fichiers: 'ardoise', equipe: 'rose' };
 function cadre() {
-  const lien = o => `<a href="#${o}" data-o="${o}" class="t-${TEINTES[o]}">${icone(o)}<span>${ONGLETS[o] ? ONGLETS[o].nom : o === 'equipe' ? 'Équipe' : NOMS[o]}</span></a>`;
+  const lien = o => `<a href="#${o}" data-o="${o}">${icone(o)}<span>${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</span></a>`;
   racine.innerHTML = `
     ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
-    <header>
-      <div class="tete"><a href="#accueil" id="retour"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Accueil</a>
-        <a href="#accueil" class="marque">${LOGO}<h1>Suivi du projet</h1></a><button id="compte" aria-label="Équipe et compte"></button></div>
-      <nav aria-label="Onglets">${ORDRE.concat('equipe').map(lien).join('')}</nav>
-    </header>
+    <header class="barre"><button id="menu" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="cote">${icone('menu')}</button>
+      <a href="#accueil" class="marque">${LOGO}<span>Suivi du projet</span></a><button id="compte" aria-label="Équipe et compte"></button></header>
+    <aside id="cote">
+      <a href="#accueil" class="marque">${LOGO}<span>Suivi du projet</span></a>
+      <nav aria-label="Onglets">${ORDRE.map(lien).join('')}</nav>
+      <a href="#equipe" data-o="equipe" class="moi"><span class="avatar" id="avatar"></span><span><b id="monNom"></b><small>Équipe et compte</small></span></a>
+    </aside>
+    <div id="voile"></div>
     <p id="horsligne" hidden>Pas de connexion internet. Vous voyez les dernières données reçues.</p>
     <main id="page"></main>`;
   $('#compte').onclick = () => { location.hash = 'equipe'; };
+  // Sur téléphone, le menu glisse depuis la gauche.
+  const menu = $('#menu'), ouvrirMenu = oui => { document.body.classList.toggle('menu-ouvert', oui); menu.setAttribute('aria-expanded', oui); };
+  menu.onclick = () => ouvrirMenu(!document.body.classList.contains('menu-ouvert'));
+  $('#voile').onclick = () => ouvrirMenu(false);
+  $('#cote').querySelectorAll('a').forEach(a => { a.addEventListener('click', () => ouvrirMenu(false)); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') ouvrirMenu(false); });
   reseau(); page();
 }
-// L'icône de l'onglet devant le titre de la page.
-function decorer() {
-  const h = $('#page .titre h2'), o = document.body.dataset.onglet;
-  if (h && !h.querySelector('.ico') && ICONES[o]) h.insertAdjacentHTML('afterbegin', icone(o));
+function moiAffiche() {
+  const n = monNom(), i = (n[0] || '?').toUpperCase();
+  $('#compte').textContent = i; $('#avatar').textContent = i; $('#monNom').textContent = etat.moi && etat.moi.nom ? n : 'Mon compte';
 }
 const reseau = () => { const h = $('#horsligne'); if (h) h.hidden = navigator.onLine; };
 addEventListener('online', reseau); addEventListener('offline', reseau);
@@ -303,10 +310,8 @@ addEventListener('hashchange', () => {
 function page() {
   const o = etat.onglet;
   const actif = horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o;
-  document.querySelectorAll('nav a').forEach(a => { if (a.dataset.o === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.body.dataset.onglet = actif;
-  document.body.className = document.body.className.replace(/\bt-\S+/g, '').trim() + ' t-' + TEINTES[actif];
-  $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
+  document.querySelectorAll('#cote a[data-o]').forEach(a => { if (a.dataset.o === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  moiAffiche();
   if (o === 'accueil') pageAccueil();
   else if (o === 'fichiers') pageFichiers();
   else if (o === 'equipe') pageEquipe();
@@ -315,20 +320,18 @@ function page() {
   else if (o === 'creneaux') pageCreneaux();
   else if (['bmc', 'soncase'].includes(o) || /^tableau-/.test(o)) pageTableau(o);
   else pageListe(o);
-  decorer();
 }
 // Des données viennent d'arriver : on ne redessine que ce qui en dépend.
 function actualiser(c) {
   if (!$('#page')) return;
   const o = etat.onglet;
-  if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
+  if (c === 'membres') moiAffiche();
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
-  decorer();
 }
 
 /* ---------- Accueil ---------- */
@@ -350,36 +353,32 @@ function pageAccueil() {
 
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   p.innerHTML = `
-    <section class="bonjour"><p>${ech(jour)}</p><h2>Bonjour${monNom() ? ' ' + ech(monNom()) : ''}</h2></section>
-    <section class="tuiles" aria-label="Les onglets">
-      ${tuile('demarches', pluriel(dem.length - faites, 'démarche à faire', 'démarches à faire'), retards ? `dont <b>${retards} en retard</b>` : 'aucune en retard')}
-      <a href="#rendezvous" class="tuile t-bleu-f">${icone('rendezvous')}<i>Rendez-vous</i><div><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></div></a>
-      <a href="#questions" class="tuile t-orange-f">${icone('questions')}<i>Questions</i><div><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></div></a>
-      ${tuile('reunions', reunions().length ? pluriel(reunions().length, 'réunion', 'réunions') : 'Aucune réunion', 'compte rendu en 4 parties')}
-      ${tuile('bibliotheque', pluriel(D('bibliotheque').length, 'info ou lien', 'infos et liens'), 'chiffres, règles et sites utiles')}
-      ${tuile('brouillons', pluriel(bro, 'outil', 'outils') + ' en brouillon', 'à préparer ou à tester')}
-      ${tuile('fichiers', D('fichiers').some(f => !f.corbeille) ? pluriel(D('fichiers').filter(f => !f.corbeille).length, 'fichier', 'fichiers') : 'Aucun fichier', 'partagés avec l’équipe')}
-      ${tuile('equipe', pluriel(D('membres').length, 'personne', 'personnes'), ech(joindre(prenoms())))}
-    </section>
+    <div class="titre"><div><h2>Bonjour${etat.moi.nom ? ' ' + ech(etat.moi.nom) : ''}</h2><p class="sous">${ech(jour)}</p></div></div>
     ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
     ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
       <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
     ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour retrouver les démarches à votre nom<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
       <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
-    <section class="piste" aria-label="Avancement par étape">
-      <div class="piste-tete"><h2>${faites} sur ${dem.length}</h2><p>démarches faites${retards ? `, <b>${retards} en retard</b>` : ', aucune en retard'}</p></div>
-      ${etapes.map(e => {
-        const l = dem.filter(d => d.etape === e), f = l.filter(d => d.statut === 'Fait').length;
-        if (!l.length) return '';
-        return `<div class="couloir" style="--fait:${f / l.length}"><span class="couloir-nom">${ech(e)}</span><span class="couloir-nb">${f} sur ${l.length}</span><i></i></div>`;
-      }).join('')}
+    <section class="chiffres" aria-label="En bref">
+      <a href="#demarches" class="chiffre"><span class="c-nom">Démarches faites</span><b>${faites} sur ${dem.length}</b><i class="jauge"><i style="width:${dem.length ? Math.round(faites / dem.length * 100) : 0}%"></i></i><span class="c-plus${retards ? ' alerte' : ''}">${retards ? pluriel(retards, 'en retard', 'en retard') : 'aucune en retard'}</span></a>
+      <a href="#questions" class="chiffre"><span class="c-nom">Questions ouvertes</span><b>${ouvertes.length}</b><span class="c-plus">${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
+      <a href="#rendezvous" class="chiffre"><span class="c-nom">Prochain rendez-vous</span><b>${rdv ? ech(dateFr(rdv.date)) : 'Aucune date'}</b><span class="c-plus">${rdv ? ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') + '.' : ''}${aPrendre ? ` Encore ${aPrendre} à prendre.` : ''}</span></a>
+      <a href="#brouillons" class="chiffre"><span class="c-nom">Outils en brouillon</span><b>${bro}</b><span class="c-plus">à préparer ou à tester</span></a>
     </section>
-    ${blocChangements()}
-    <section><h2>Mes démarches</h2>
+    <section class="carte"><h2>Avancement par étape</h2>
+      <div class="etapes-av">${etapes.map(e => {
+        const l = dem.filter(d => d.etape === e), f = l.filter(d => d.statut === 'Fait').length;
+        return l.length ? `<div class="etape-av"><span>${ech(e)}</span><span class="n">${f} sur ${l.length}</span><i class="jauge"><i style="width:${Math.round(f / l.length * 100)}%"></i></i></div>` : '';
+      }).join('')}</div>
+    </section>
+    <div class="deux">
+    <section class="carte"><h2>Mes démarches</h2>
       ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
         : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
-    <section><h2>Par personne</h2>
+    ${blocChangements()}
+    </div>
+    <section class="carte"><h2>Par personne</h2>
       <table><thead><tr><th>Qui</th><th>Pas finies</th><th>En cours</th><th>En retard</th></tr></thead><tbody>
       ${gens.map(q => { const l = dem.filter(d => concerne(d, q) && d.statut !== 'Fait'), r = l.filter(enRetard).length;
         return `<tr><th><button class="lien" data-qui="${ech(q)}">${ech(q)}</button></th><td>${l.length}</td><td>${l.filter(d => d.statut === 'En cours').length}</td><td${r ? ' class="alerte"' : ''}>${r}</td></tr>`; }).join('')}
@@ -423,11 +422,10 @@ function changements() {
   });
   return groupes;
 }
-const tuile = (o, b, s) => `<a href="#${o}" class="tuile t-${TEINTES[o]}">${icone(o)}<i>${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</i><div><b>${ech(b)}</b><span>${s}</span></div></a>`;
 function blocChangements() {
   const l = changements(), max = 8;
   const titre = c => c.noms.length === 1 ? c.nom : (c.noms.length <= 3 ? c.noms.slice(0, -1).join(', ') + ' et ' + c.noms[c.noms.length - 1] : c.noms.slice(0, 2).join(', ') + ` et ${c.noms.length - 2} autres`);
-  return `<section id="changements"><h2>Ce qui a changé</h2><p class="petit">Par les autres, ces 7 derniers jours.</p>
+  return `<section id="changements" class="carte"><h2>Ce qui a changé</h2><p class="petit">Par les autres, ces 7 derniers jours.</p>
     ${l.length ? `<ul class="lignes">${l.slice(0, max).map(c => `<li class="ligne"><button class="corps" data-va="${c.o}" data-id="${c.noms.length === 1 ? ech(c.id || '') : ''}"><b>${ech(titre(c))}</b>
       <span class="infos"><span>${faitQuoi(c)}</span><span>${quand(c.le)}</span>${c.le > etat.depuis ? '<span class="pastille jaune">Nouveau</span>' : ''}</span></button></li>`).join('')}</ul>
       ${l.length > max ? `<p class="petit">Et ${pluriel(l.length - max, 'autre changement', 'autres changements')}.</p>` : ''}`

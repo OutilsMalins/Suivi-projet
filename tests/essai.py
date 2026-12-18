@@ -46,12 +46,14 @@ with sync_playwright() as p:
     g.fill('#fNom input', 'Alix'); g.click('#fNom button'); g.wait_for_selector('#fNom', state='detached'); ok('prénom enregistré', True)
     g.set_input_files('#import', sys.argv[1]); att('Import terminé : 76 lignes'); att('1 sur 36'); ok('import : 36 démarches, 23 questions, 12 éléments, 3 rendez-vous, 2 outils',
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
-    t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', '23 questions ouvertes', 'dont 19 à trancher', '2 outils en brouillon', 'Encore 2 à prendre')))
+    t = ' '.join(g.inner_text('#page').split()); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 36', '1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', 'Questions ouvertes 23', 'dont 19 à trancher', 'Outils en brouillon 2', 'Encore 2 à prendre')))
 
-    # téléphone : l'accueil en tuiles, une par onglet, et « ‹ Accueil » pour revenir
-    ok('accueil : une tuile pour chaque onglet', g.locator('.tuile').count() == 8 and not g.is_visible('#retour'))
-    g.click('.tuile[href="#fichiers"]'); g.wait_for_selector('#depot'); ok('une tuile ouvre son onglet, avec sa couleur', g.is_visible('#retour') and 't-ardoise' in g.get_attribute('body', 'class'))
-    g.click('#retour'); g.wait_for_selector('.tuiles'); ok('« ‹ Accueil » ramène aux tuiles', not g.is_visible('#retour'))
+    # téléphone : le menu s'ouvre avec le bouton en haut, et se referme après un choix
+    ok('menu fermé au départ', not g.is_visible('#cote a[data-o=fichiers]'))
+    g.click('#menu'); g.wait_for_timeout(300); ok('le bouton ouvre le menu avec tous les onglets', g.is_visible('#cote a[data-o=fichiers]') and g.get_attribute('#menu', 'aria-expanded') == 'true')
+    g.click('#cote a[data-o=fichiers]'); g.wait_for_selector('#depot'); g.wait_for_timeout(300)
+    ok('choisir un onglet l’ouvre et referme le menu', not g.is_visible('#cote a[data-o=fichiers]') and g.get_attribute('#cote a[data-o=fichiers]', 'aria-current') == 'page')
+    aller('accueil')
 
     # mode d'emploi pour installer l'appli
     ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))
@@ -137,7 +139,7 @@ with sync_playwright() as p:
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);for(const k in e.docs){const d=JSON.parse(e.docs[k]);if(d.genre==='reunion'||JSON.stringify(d).includes('Vu en réunion')||d.nom==='L’équipe')delete e.docs[k]}localStorage.faux=JSON.stringify(e);FAUX.relance()}"); g.wait_for_timeout(80)
 
     # BMC : 9 blocs, les mêmes idées que le SONCASE
-    aller('brouillons'); att('Votre projet en 9 blocs'); g.click('.carte-bmc'); g.wait_for_selector('.cases-bmc'); ok('BMC : 9 blocs numérotés, onglet Brouillons allumé', [x[:2] for x in g.locator('.case-idees h3').all_inner_texts()] == [f'{i}.' for i in range(1, 10)] and g.inner_text('nav a[aria-current]') == 'Brouillons')
+    aller('brouillons'); att('Votre projet en 9 blocs'); g.click('.carte-bmc'); g.wait_for_selector('.cases-bmc'); ok('BMC : 9 blocs numérotés, onglet Brouillons allumé', [x[:2] for x in g.locator('.case-idees h3').all_inner_texts()] == [f'{i}.' for i in range(1, 10)] and g.text_content('nav a[aria-current]').strip() == 'Brouillons')
     g.fill('[data-ajoute=b1] textarea', '- PME de bureaux\n\n- <i>Ateliers</i>'); g.click('[data-ajoute=b1] button'); att('Ateliers', '[data-bloc=b1]'); ok('plusieurs lignes collées : une idée par ligne', g.locator('[data-bloc=b1] .idee').all_inner_texts() == ['PME de bureaux', '<i>Ateliers</i>'])
     pdf = lambda: (lambda o: (o[:5] == b'%PDF-', o.count(b'/Type /Page\n') or o.count(b'/Type /Page '), b'[0 0 841' in o))(open(dl.value.path(), 'rb').read())
     with g.expect_download() as dl: g.click('#exporterTableau')
@@ -150,7 +152,7 @@ with sync_playwright() as p:
 
     # tableaux d'idées : SONCASE, puis un tableau créé par un éditeur
     relance = "localStorage.faux=JSON.stringify(e);FAUX.relance()"
-    g.click('a[href="#soncase"]'); g.wait_for_selector('.cases'); ok('SONCASE : 7 cases, onglet Brouillons allumé', g.locator('.case-idees').count() == 7 and g.inner_text('nav a[aria-current]') == 'Brouillons')
+    g.click('a[href="#soncase"]'); g.wait_for_selector('.cases'); ok('SONCASE : 7 cases, onglet Brouillons allumé', g.locator('.case-idees').count() == 7 and g.text_content('nav a[aria-current]').strip() == 'Brouillons')
     g.fill('[data-ajoute=s5] textarea', 'Prix <b>connu</b>'); g.press('[data-ajoute=s5] textarea', 'Enter'); att('Prix <b>connu</b>', '[data-bloc=s5]'); ok('idée ajoutée, champ vidé, texte non exécuté', g.input_value('[data-ajoute=s5] textarea') == '')
     g.fill('[data-ajoute=s1] textarea', 'je suis en train')
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);e.docs['reglages/idee-x']=JSON.stringify({genre:'idee',tableau:'soncase',bloc:'s5',nom:'Idée d’Alix',ordre:1,v_alix_test_fr:true});%s}" % relance); att('Idée d’Alix'); ok('une idée arrive d’ailleurs : ce que j’écris reste', g.input_value('[data-ajoute=s1] textarea') == 'je suis en train')
