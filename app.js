@@ -20,10 +20,10 @@ const TEINTE = {
 const ONGLETS = {
   demarches: {
     nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'etape', statut: 'statut',
-    aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Remarque ou lien ».',
+    aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Résultat ou lien ».',
     champs: [
       ['nom', 'Démarche', 'long'], ['qui', 'Qui', 'choix'], ['statut', 'Statut', 'statut'],
-      ['pourLe', 'Pour le', 'date'], ['etape', 'Étape', 'choix'], ['remarque', 'Remarque ou lien', 'long']]
+      ['pourLe', 'Pour le', 'date'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
   },
   rendezvous: {
     nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
@@ -550,7 +550,7 @@ function ouvrir(o, x) {
   const champ = ([k, nom, t]) => {
     const v = x[k] || '';
     if (k === 'qui') return cochesQui(nom, v);
-    if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : 3}"${k === 'nom' ? ' required' : ''}>${ech(v)}</textarea></label>`;
+    if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : k === 'remarque' ? 6 : 3}"${k === 'nom' ? ' required' : k === 'remarque' ? ' class="grand" placeholder="Ce qui a été fait, la réponse obtenue, un lien…"' : ''}>${ech(v)}</textarea></label>`;
     if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
     if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
     if (t === 'heure') return `<label>${nom}<input type="time" name="${k}" value="${ech(v)}"></label>`;
@@ -658,7 +658,7 @@ function equipe() {
   const echap = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), un = noms.map(x => echap(x.p)).join('|') || '(?!)';
   return { groupe: `(?:${un})(?:(?:, | et )(?:${un}))*`, qui: s => s.split(/, | et /).map(x => (noms.find(y => y.p === x) || {}).n || x).join(' et ') };
 }
-// Un nom de démarche court ; la phrase entière va dans « Remarque ».
+// Un nom de démarche court ; la phrase entière va dans « Résultat ou lien ».
 function court(nom) {
   let n = nom.replace(/^(\S+) (aussi|egalement|également) /i, '$1 ').replace(/[.\s]+$/, '');
   const c = /,? (par exemple|notamment|si possible|afin de|pour recueillir|pour voir|en fonction)\b|, sur une |, si /i.exec(n);
