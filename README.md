@@ -37,6 +37,10 @@ Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-
 
 Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé ».
 
+## Les étapes de la création (`#creation`)
+
+L'accueil montre les 9 étapes de la création d'entreprise (de « Avant » à « Après la création », 78 cases). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
+
 ## Outils à ouvrir (onglet Outils)
 
 L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) : les données ne changent pas. En haut « Nos outils », en dessous « Idées d'outils ».

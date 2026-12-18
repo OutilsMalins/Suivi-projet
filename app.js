@@ -234,7 +234,7 @@ function arreter() {
 function demarrer() {
   arreter();
   const voulu = location.hash.slice(1);
-  etat.onglet = ORDRE.includes(voulu) || horsOnglet(voulu) ? voulu : 'accueil';
+  etat.onglet = ORDRE.includes(voulu) || horsOnglet(voulu) || voulu === 'creation' ? voulu : 'accueil';
   // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
   const vu = 'vu_' + etat.qui.mail;
   etat.depuis = Number(retenir(vu)) || Date.now() - 7 * 864e5; retenir(vu, String(Date.now()));
@@ -272,13 +272,13 @@ addEventListener('online', reseau); addEventListener('offline', reseau);
 addEventListener('hashchange', () => {
   if (!$('#page')) return;
   const o = location.hash.slice(1);
-  if (o === etat.onglet || !(ORDRE.includes(o) || horsOnglet(o))) return;
+  if (o === etat.onglet || !(ORDRE.includes(o) || horsOnglet(o) || o === 'creation')) return;
   etat.onglet = o; page(); scrollTo(0, 0);
 });
 function page() {
   const o = etat.onglet;
   document.querySelectorAll('nav a').forEach(a => {
-    const ici = a.dataset.o === (horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
+    const ici = a.dataset.o === (o === 'creation' ? 'accueil' : horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
     if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
     else a.removeAttribute('aria-current');
   });
@@ -287,6 +287,7 @@ function page() {
   else if (o === 'fichiers') pageFichiers();
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
+  else if (o === 'creation') pageCreation();
   else if (o === 'site') pageSite();
   else if (o === 'creneaux') pageCreneaux();
   else if (['bmc', 'soncase'].includes(o) || /^tableau-/.test(o)) pageTableau(o);
@@ -300,9 +301,165 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
+  else if (o === 'creation') { if (c === 'reglages') pageCreation(); }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
+}
+
+/* ---------- Les étapes de la création d'entreprise : une liste à cocher, pour toute l'équipe ---------- */
+// D'après les guides de Bpifrance Création, des CCI et d'Entreprendre Service Public.
+// Chaque case a un identifiant fixe : on peut corriger un texte sans perdre les coches. Ne jamais réutiliser un identifiant.
+// Ce qui est coché est rangé dans reglages/creation : c_<id> = 'fait' ou 'non' (pas pour nous), q_<id> = qui, t_<id> = quand.
+const CREATION = [
+  { k: 'avant', nom: 'Avant : l’idée, le créateur et l’accompagnement', court: 'Avant : l’idée et nous',
+    intro: 'Avant de travailler le projet, on vérifie qu’il correspond à la personne qui le porte.', cases: [
+      ['av1', 'Définir l’idée : quel produit ou service, pour qui, pour répondre à quel besoin.'],
+      ['av2', 'Si l’idée est nouvelle, pouvoir prouver qu’elle vient de soi, par exemple avec une enveloppe e-Soleau de l’INPI qui la date.'],
+      ['av3', 'Faire un bilan personnel : motivations, compétences, expérience, temps et argent disponibles, contraintes.'],
+      ['av4', 'Vérifier que le projet est compatible avec sa situation personnelle et familiale.'],
+      ['av5', 'Combler les manques : se former, trouver des associés ou des partenaires, ou adapter le projet et son calendrier.'],
+      ['av6', 'Si on est plusieurs : se répartir les rôles et se mettre d’accord sur les objectifs de chacun.'],
+      ['av7', 'Se faire accompagner : CCI (commerce, services), Chambre de métiers (artisanat), réseaux d’aide aux créateurs, Bpifrance Création (outil gratuit « Mon Pass Créa »).'],
+      ['av8', 'Envisager de tester l’activité sans créer d’entreprise : couveuse, coopérative d’activité, portage salarial, incubateur.']] },
+  { k: 'bmc', nom: '1. Le BMC : décrire le projet en 9 cases', court: '1. Le BMC', outil: ['bmc', 'Ouvrir notre BMC'],
+    intro: 'Le BMC (Business Model Canvas) décrit sur une page comment l’entreprise va fonctionner et gagner de l’argent. C’est la méthode utilisée par les CCI.', cases: [
+      ['bm1', 'Case 1 – Les clients : qui achète, qui utilise, quels groupes de clients différents.'],
+      ['bm2', 'Case 2 – L’offre : ce qu’on vend, à quel besoin ça répond, ce qui la distingue des concurrents.'],
+      ['bm3', 'Case 3 – Les canaux : comment les clients nous connaissent et achètent (site, boutique, réseaux sociaux, vente directe).'],
+      ['bm4', 'Case 4 – La relation client : comment on attire et fidélise les clients.'],
+      ['bm5', 'Case 5 – Les revenus : comment les clients paient (prix fixe, abonnement, à la commande).'],
+      ['bm6', 'Case 6 – Les ressources : ce dont on a besoin (local, matériel, personnes, savoir-faire, site).'],
+      ['bm7', 'Case 7 – Les activités principales : ce qu’on fait chaque jour pour que ça marche.'],
+      ['bm8', 'Case 8 – Les partenaires : fournisseurs, sous-traitants, prescripteurs.'],
+      ['bm9', 'Case 9 – Les coûts : charges fixes (loyer, salaires) et charges variables (achats, sous-traitance).']] },
+  { k: 'marche', nom: '2. L’étude de marché : vérifier que des clients veulent l’offre', court: '2. L’étude de marché',
+    intro: 'Elle confirme ou corrige le BMC avec des faits, pas des suppositions.', cases: [
+      ['em1', 'Définir la zone géographique et les clients visés, et décrire le client type.'],
+      ['em2', 'Estimer la taille du marché : combien de clients possibles, et s’il grandit ou recule.'],
+      ['em3', 'Repérer les concurrents : ce qu’ils proposent, à quel prix, leurs forces et faiblesses.'],
+      ['em4', 'Interroger de futurs clients (questionnaire, entretiens) : besoin, attentes, prix acceptable.'],
+      ['em5', 'Tester l’offre en vrai si possible : page web de présentation avec un bouton de contact, précommandes, premier client test.'],
+      ['em6', 'Fixer le prix et estimer le chiffre d’affaires possible.'],
+      ['em7', 'Définir la stratégie commerciale et de communication : comment trouver les premiers clients et les garder.'],
+      ['em8', 'Commencer à se constituer un réseau (par exemple sur LinkedIn).']] },
+  { k: 'previsionnel', nom: '3. Le prévisionnel : les chiffres sur 3 ans', court: '3. Le prévisionnel',
+    intro: 'Il montre si l’entreprise peut être rentable et faire vivre ses créateurs. Bpifrance Création cite quatre tableaux indispensables : le plan de financement initial, le compte de résultat prévisionnel, le plan de trésorerie mensuel et le plan de financement à 3 ans.', cases: [
+      ['pr1', 'Lister ce qu’il faut acheter pour démarrer (matériel, véhicule, site, stock de départ).'],
+      ['pr2', 'Estimer le chiffre d’affaires, année par année.'],
+      ['pr3', 'Lister les dépenses : fixes (loyer, assurance, comptable) et variables (achats, sous-traitance).'],
+      ['pr4', 'Prévoir la rémunération du ou des créateurs, et à partir de quand.'],
+      ['pr5', 'Faire le plan de trésorerie mois par mois : voir quand l’argent entre, quand il sort, et quand il risque de manquer.'],
+      ['pr6', 'Calculer le besoin en fonds de roulement : l’argent à avancer en attendant que les clients paient.'],
+      ['pr7', 'Calculer le seuil de rentabilité : ce qu’il faut vendre pour couvrir toutes les dépenses, et dans combien de temps.'],
+      ['pr8', 'Ne pas sous-estimer les besoins. Si les chiffres ne tiennent pas, revoir le projet avant d’aller plus loin.']] },
+  { k: 'statut', nom: '4. Le statut juridique : choisir la forme de l’entreprise', court: '4. Le statut juridique',
+    intro: 'Le statut décide de la protection du créateur, de ses cotisations sociales, de ses impôts et des formalités. Il se choisit de préférence avec un comptable ou un conseiller.',
+    tableau: [['Seul, petite activité', 'Micro-entreprise (régime simplifié de l’entreprise individuelle)'], ['Seul, activité plus importante', 'Entreprise individuelle (EI), EURL ou SASU'], ['Plusieurs associés', 'SARL ou SAS (aucun capital minimum)']], cases: [
+      ['st1', 'Partir sans idée toute faite : comparer les statuts selon le projet et sa situation (outil de choix du statut sur Bpifrance Création).'],
+      ['st2', 'Choisir la forme selon le nombre de créateurs, les risques et le chiffre d’affaires prévu.'],
+      ['st3', 'Choisir comment l’entreprise est imposée (impôt sur le revenu ou impôt sur les sociétés).'],
+      ['st4', 'Comprendre la protection sociale du dirigeant : cotisations, retraite, chômage, et la couverture complémentaire (mutuelle, prévoyance).'],
+      ['st5', 'Pour une société : décider des apports de chacun (argent, matériel, savoir-faire) et de la répartition du capital.'],
+      ['st6', 'Pour une société : désigner le dirigeant (président ou gérant).'],
+      ['st7', 'À plusieurs : écrire un pacte d’associés pour prévoir les désaccords et les départs (conseillé, pas obligatoire).'],
+      ['st8', 'Faire valider le choix par un professionnel (expert-comptable, avocat, conseiller CCI).']] },
+  { k: 'financement', nom: '5. Le financement : réunir l’argent du démarrage', court: '5. Le financement',
+    intro: 'Le besoin vient du plan de financement initial (étape 3). Les banques et les réseaux d’aide demandent le business plan.', cases: [
+      ['fi1', 'Calculer le montant nécessaire : achats de départ et trésorerie des premiers mois.'],
+      ['fi2', 'Lister ce qu’on peut mobiliser facilement : épargne, apport des associés, matériel déjà possédé.'],
+      ['fi3', 'Demander un prêt d’honneur : prêt sans intérêts à la personne, accordé par des réseaux d’aide aux créateurs.'],
+      ['fi4', 'Demander un prêt bancaire si besoin, avec le business plan, et chercher une garantie de prêt.'],
+      ['fi5', 'Regarder les autres solutions : microcrédit, financement participatif (crowdfunding), investisseurs.'],
+      ['fi6', 'Chercher les aides : région, Bpifrance, collectivités locales, avec l’aide d’un réseau d’accompagnement.'],
+      ['fi7', 'Vérifier le droit à l’ACRE (baisse des cotisations sociales la première année). Elle a été réformée en 2026 : réservée à certains profils, elle se demande à l’Urssaf dans les 60 jours après le début d’activité.'],
+      ['fi8', 'Si on touche le chômage : demander à France Travail ce qu’on garde en créant.']] },
+  { k: 'bp', nom: 'Le business plan : le dossier qui rassemble les étapes 1 à 5', court: 'Le business plan',
+    intro: 'Ce n’est pas une étape de plus : il se construit au fil des étapes 1 à 5 et se termine avant de demander un financement. Il sert à convaincre une banque, un investisseur ou un organisme d’aide. Outil gratuit : le business plan en ligne de Bpifrance Création, qui calcule les tableaux financiers.', cases: [
+      ['bp1', 'Une page de présentation du projet (le « pitch »).'],
+      ['bp2', 'Le ou les créateurs : parcours, motivations, atouts.'],
+      ['bp3', 'L’offre et le business model (vient du BMC).'],
+      ['bp4', 'Le marché : clients, concurrents, prix (vient de l’étude de marché).'],
+      ['bp5', 'Les chiffres sur 3 ans (vient du prévisionnel).'],
+      ['bp6', 'Le statut choisi et le plan de financement (vient des étapes 4 et 5).']] },
+  { k: 'formalites', nom: '6. Les formalités : créer officiellement l’entreprise', court: '6. Les formalités',
+    intro: 'Toutes les entreprises se déclarent en ligne sur le guichet unique de l’INPI. Une société demande des étapes en plus, et des frais (greffe et annonce légale) ; la micro-entreprise n’en a pas.', cases: [
+      'Pour toutes les entreprises',
+      ['fo1', 'Faire l’autodiagnostic gratuit de l’INPI, des CCI et des Chambres de métiers : 7 questions pour vérifier que le projet est prêt avant les formalités (securisez-projet-formalite.inpi.fr).'],
+      ['fo2', 'Choisir le nom et vérifier auprès de l’INPI qu’il n’est pas déjà pris.'],
+      ['fo3', 'Choisir l’adresse de l’entreprise (le domicile est possible si rien ne l’interdit).'],
+      ['fo4', 'Vérifier si l’activité demande un diplôme, une carte ou une autorisation (métiers réglementés).'],
+      ['fo5', 'Déclarer l’entreprise sur le guichet unique de l’INPI.'],
+      ['fo6', 'Recevoir le numéro SIREN de l’entreprise, et un numéro SIRET par lieu d’activité.'],
+      'En plus, pour une société',
+      ['fo7', 'Rédiger et signer les statuts : le contrat qui fixe les règles de la société.'],
+      ['fo8', 'Ouvrir un compte bancaire professionnel et y déposer le capital. C’est obligatoire pour une SAS ou une SARL.'],
+      ['fo9', 'Publier une annonce légale dans un journal habilité du département.'],
+      ['fo10', 'Déclarer les bénéficiaires effectifs (les personnes qui contrôlent la société).'],
+      ['fo11', 'Recevoir le Kbis (la carte d’identité de la société) : la banque débloque alors le capital.']] },
+  { k: 'apres', nom: 'Après la création : les premières obligations', court: 'Après la création',
+    intro: 'Ces points se mettent en place dès l’immatriculation, avant ou pendant les premières ventes.', cases: [
+      ['ap1', 'Ouvrir un compte bancaire séparé pour l’activité (obligatoire pour une société).'],
+      ['ap2', 'Souscrire les assurances : responsabilité civile professionnelle (obligatoire pour certains métiers), local, matériel, véhicule.'],
+      ['ap3', 'Protéger ce qui doit l’être auprès de l’INPI : marque, logo, brevet, dessin.'],
+      ['ap4', 'Créer ses espaces en ligne : espace professionnel sur impots.gouv.fr et compte Urssaf.'],
+      ['ap5', 'Demander l’ACRE à l’Urssaf dans les 60 jours, si on y a droit.'],
+      ['ap6', 'Déposer la déclaration initiale de cotisation foncière des entreprises (CFE, formulaire 1447-C-SD) au plus tard le 31 décembre de l’année de création.'],
+      ['ap7', 'Tenir la comptabilité dès le début, seul avec un logiciel ou avec un expert-comptable, et organiser le paiement des cotisations sociales.'],
+      ['ap8', 'Préparer les factures. Toutes les entreprises doivent pouvoir recevoir des factures électroniques depuis le 1er septembre 2026 ; les PME et micro-entreprises devront en émettre à partir du 1er septembre 2027.'],
+      ['ap9', 'Faire ses déclarations à temps : chiffre d’affaires ou revenus à l’Urssaf, impôts, TVA si on y est soumis.'],
+      ['ap10', 'Surveiller les seuils (franchise de TVA, plafond de la micro-entreprise), qui changent chaque année.'],
+      ['ap11', 'En cas d’embauche : faire la déclaration préalable à l’embauche et respecter le droit du travail.'],
+      ['ap12', 'Suivre les chiffres chaque mois et comparer au prévisionnel pour ajuster.']] }
+];
+const casesDe = e => e.cases.filter(c => Array.isArray(c));
+// Une étape : combien de cases cochées, sur combien qui nous concernent.
+function compteEtape(e) {
+  const o = objet('creation'), l = casesDe(e).filter(c => o['c_' + c[0]] !== 'non');
+  return { faites: l.filter(c => o['c_' + c[0]] === 'fait').length, total: l.length };
+}
+function pisteCreation() {
+  const n = CREATION.map(compteEtape), f = n.reduce((s, x) => s + x.faites, 0), t = n.reduce((s, x) => s + x.total, 0);
+  const encours = CREATION.find((e, i) => n[i].faites < n[i].total);
+  return `<section class="piste" aria-label="Les étapes de la création">
+      <div class="piste-tete"><h2>${f} sur ${t}</h2><p>cases cochées pour créer l’entreprise${encours ? `. En ce moment : <b>${ech(encours.court)}</b>` : ''}</p></div>
+      ${CREATION.map((e, i) => `<a class="couloir" href="#creation" data-etape="${e.k}" style="--fait:${n[i].total ? n[i].faites / n[i].total : 1}"><span class="couloir-nom">${ech(e.court)}</span><span class="couloir-nb">${n[i].faites} sur ${n[i].total}</span><i></i></a>`).join('')}
+    </section>`;
+}
+function pageCreation() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const o = objet('creation');
+  // Garder ouvertes les étapes que l'on regardait quand quelqu'un d'autre coche une case.
+  const ouvertes = new Set([...p.querySelectorAll('details.etape-crea[open]')].map(d => d.dataset.k));
+  const premiere = p.querySelector('details.etape-crea') === null;
+  const vise = etat.etapeVisee; etat.etapeVisee = '';
+  const encours = CREATION.find(e => { const n = compteEtape(e); return n.faites < n.total; });
+  const quand = t => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const uneCase = ([id, texte]) => {
+    const v = o['c_' + id] || '', fait = v === 'fait', non = v === 'non';
+    const qui = o['q_' + id] ? `${fait ? 'Coché' : 'Mis de côté'} par ${ech(o['q_' + id])}${o['t_' + id] ? ', le ' + quand(o['t_' + id]) : ''}` : '';
+    return `<li class="ligne avec-coche${fait ? ' faite' : ''}${non ? ' pas-nous' : ''}">
+      ${non ? '' : `<button class="coche" data-case="${id}" aria-pressed="${fait}" aria-label="${fait ? 'Décocher' : 'Cocher'} : ${ech(texte)}"></button>`}
+      <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
+        ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span></div></li>`;
+  };
+  p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
+    <div class="titre"><h2>Les étapes de la création</h2></div>
+    <p class="aide">Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
+    ${CREATION.map(e => { const n = compteEtape(e), ouvert = vise ? vise === e.k : premiere ? e === encours : ouvertes.has(e.k);
+      return `<details class="etape-crea" id="etape-${e.k}" data-k="${e.k}"${ouvert ? ' open' : ''}>
+        <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}">${n.faites} sur ${n.total}</span></summary>
+        <p class="aide">${ech(e.intro)}</p>
+        ${e.tableau ? `<table class="statuts"><thead><tr><th>Si on est…</th><th>Formes possibles</th></tr></thead><tbody>${e.tableau.map(r => `<tr><td>${ech(r[0])}</td><td>${ech(r[1])}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${e.outil ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
+        <ul class="lignes">${e.cases.map(c => Array.isArray(c) ? uneCase(c) : `</ul><h3 class="sous-titre">${ech(c)}</h3><ul class="lignes">`).join('')}</ul>
+      </details>`; }).join('')}
+    <p class="petit source">D’après les guides de Bpifrance Création, des CCI et d’Entreprendre Service Public.</p>`;
+  const met = (id, v) => enregistre(garde('creation', { ['c_' + id]: v, ['q_' + id]: v ? monNom() : '', ['t_' + id]: v ? Date.now() : 0 }, 'creation'));
+  p.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => met(b.dataset.case, o['c_' + b.dataset.case] === 'fait' ? '' : 'fait'); });
+  p.querySelectorAll('[data-non]').forEach(b => { b.onclick = () => met(b.dataset.non, o['c_' + b.dataset.non] === 'non' ? '' : 'non'); });
+  if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
 }
 
 /* ---------- Accueil ---------- */
@@ -316,7 +473,6 @@ function pageAccueil() {
   const ouvertes = D('questions').filter(q => q.statut === 'Ouverte'), ech1 = (reglages().echeances || [])[0];
   const proches = ouvertes.filter(q => q.echeance === ech1).length;
   const bro = D('brouillons').filter(b => ['Idée', 'Brouillon', 'À tester'].includes(b.statut)).length;
-  const etapes = options('demarches', 'etape');
   const vide = !dem.length && !D('questions').length && !D('bibliotheque').length;
   const miennes = dem.filter(d => d.statut !== 'Fait' && concerne(d, monNom()))
     .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
@@ -327,17 +483,11 @@ function pageAccueil() {
     ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
       <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
     ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour retrouver les démarches à votre nom<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
+    ${pisteCreation()}
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
       <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
-    <section class="piste" aria-label="Avancement par étape">
-      <div class="piste-tete"><h2>${faites} sur ${dem.length}</h2><p>démarches faites${retards ? `, <b>${retards} en retard</b>` : ', aucune en retard'}</p></div>
-      ${etapes.map(e => {
-        const l = dem.filter(d => d.etape === e), f = l.filter(d => d.statut === 'Fait').length;
-        if (!l.length) return '';
-        return `<div class="couloir" style="--fait:${f / l.length}"><span class="couloir-nom">${ech(e)}</span><span class="couloir-nb">${f} sur ${l.length}</span><i></i></div>`;
-      }).join('')}
-    </section>
     <section class="reperes">
+      <a href="#demarches"><b>${faites} sur ${dem.length} démarches faites</b><span${retards ? ' class="alerte"' : ''}>${retards ? pluriel(retards, 'démarche en retard', 'démarches en retard') : 'Aucune en retard'}</span></a>
       <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
       <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
       <a href="#brouillons"><b>${pluriel(bro, 'idée d’outil', 'idées d’outils')}</b><span>à préparer ou à tester</span></a>
@@ -355,6 +505,7 @@ function pageAccueil() {
   const im = $('#import'); if (im) im.onchange = () => importer(im.files[0]);
   const au = $('#autoriser'); if (au) au.onclick = copieAvecAccord;
   brancherTuto(p);
+  p.querySelectorAll('[data-etape]').forEach(a => { a.onclick = () => { etat.etapeVisee = a.dataset.etape; }; });
   const pt = $('#plusTard'); if (pt) pt.onclick = () => { retenir('tuto_vu', '1'); $('#blocInstaller').remove(); dire('Le mode d’emploi reste dans Équipe et compte.'); };
   p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => {
     const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);

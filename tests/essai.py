@@ -46,7 +46,19 @@ with sync_playwright() as p:
     g.fill('#fNom input', 'Alix'); g.click('#fNom button'); g.wait_for_selector('#fNom', state='detached'); ok('prénom enregistré', True)
     g.set_input_files('#import', sys.argv[1]); att('Import terminé : 76 lignes'); att('1 sur 36'); ok('import : 36 démarches, 23 questions, 12 éléments, 3 rendez-vous, 2 outils',
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
-    t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', '23 questions ouvertes', 'dont 19 à trancher', '2 idées d’outils', 'Encore 2 à prendre')))
+    t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 36 démarches faites', 'Aucune en retard', '23 questions ouvertes', 'dont 19 à trancher', '2 idées d’outils', 'Encore 2 à prendre')))
+    # Les étapes de la création : 78 cases, cocher, « Pas pour nous », retour à l'accueil
+    ok('accueil : les 9 étapes de la création', '0 sur 78' in t and g.locator('.piste a.couloir').count() == 9)
+    g.click('a.couloir[data-etape=bmc]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Accueil allumé', g.evaluate("document.querySelector('#etape-bmc').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Accueil')
+    g.click('[data-case=bm1]'); att('Coché par Alix'); att('1 sur 9', '#etape-bmc summary')
+    g.click('#etape-formalites summary'); g.click('[data-non=fo7]'); att('Mis de côté par Alix'); att('0 sur 10', '#etape-formalites summary')
+    cr = docs('reglages')['reglages/creation']; ok('coche et « Pas pour nous » enregistrées', cr['c_bm1'] == 'fait' and cr['q_bm1'] == 'Alix' and cr['c_fo7'] == 'non' and cr['t_bm1'] > 0)
+    ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-bmc').open && document.querySelector('#etape-formalites').open"))
+    aller('accueil'); att('1 sur 77'); ok('accueil : 1 sur 77, BMC 1 sur 9', '1 sur 9' in g.inner_text('a.couloir[data-etape=bmc]'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None
+    g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_bm1'] == '' and cr['c_fo7'] == '')
+    aller('accueil'); att('0 sur 78')
 
     # mode d'emploi pour installer l'appli
     ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))

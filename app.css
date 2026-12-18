@@ -167,7 +167,7 @@ label.lien { display: inline-block; font-size: 16px; }
   nav a { padding-inline: 14px; }
   .filtres { grid-template-columns: 2fr 1fr 1fr; }
   .filtres input { grid-column: auto; }
-  .reperes { grid-template-columns: repeat(3, 1fr); gap: 0 24px; }
+  .reperes { grid-template-columns: repeat(4, 1fr); gap: 0 24px; }
   .reperes a { align-content: start; }
   dialog { margin: auto; border-radius: 12px; }
   #fInvite { grid-template-columns: 1fr 1.4fr auto; align-items: end; }
@@ -298,3 +298,21 @@ label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
 
 /* Case « Résultat ou lien » des démarches : grande, et grandit avec le texte */
 textarea.grand { min-height: 150px; field-sizing: content; max-height: 60vh; }
+
+/* Les étapes de la création */
+a.couloir { color: inherit; text-decoration: none; }
+a.couloir:hover .couloir-nom { text-decoration: underline; }
+.reperes span.alerte { color: var(--alerte); font-weight: 600; }
+.etape-crea { border-top: 3px solid var(--sol); margin-top: 14px; }
+.etape-crea summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0; cursor: pointer; font-size: 18px; font-weight: 700; list-style-position: outside; }
+.etape-crea summary::-webkit-details-marker { display: none; }
+.etape-crea summary::before { content: '▸'; color: var(--action); }
+.etape-crea[open] summary::before { content: '▾'; }
+.etape-nom { flex: 1; }
+.etape-nb { flex: none; font-size: 15px; font-weight: 600; color: var(--encre-2); font-variant-numeric: tabular-nums; }
+.etape-nb.fini { color: var(--action); }
+.etape-crea .corps b { font-weight: 500; }
+.etape-crea .lien.petit { min-height: 32px; padding: 4px 0; font-size: 14px; }
+.pas-nous .corps b { color: var(--encre-2); }
+table.statuts { margin: 4px 0 10px; }
+.source { margin-top: 24px; }
