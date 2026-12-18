@@ -43,9 +43,9 @@ L'accueil montre les 9 étapes de la création d'entreprise (de « Avant » à �
 
 Sous chaque case, « Notre réponse » (`r_<id>`, et `w_<id>` : qui l'a écrite) s'enregistre 1,5 s après la dernière touche et quand on quitte la case ; la page n'est pas redessinée pendant qu'on écrit. « Exporter en PDF » (une étape ou tout) imprime les réponses, les décisions, les démarches et les questions ouvertes, sans les cases « Pas pour nous ».
 
-Ranger d'un coup : dans Équipe, « Importer » accepte aussi un fichier `{"appli": "suivi-projet", "rangement": [{"coll": "demarches", "id": "…", "crea": "bmc"}]}`. Seul le champ `crea` des lignes qui existent change. Ce fichier contient des identifiants réels : il ne va jamais dans le dépôt.
+Ranger d'un coup : dans Équipe, « Importer » accepte aussi un fichier `{"appli": "suivi-projet", "rangement": [{"coll": "demarches", "id": "…", "crea": "bmc marche"}]}` (`coll` : demarches, questions, bibliotheque, brouillons, fichiers avec `reunion` en plus, ou outils). Seuls `crea` (et `reunion`) des éléments qui existent changent ; une étape inconnue est refusée. Ce fichier contient des identifiants réels : il ne va jamais dans le dépôt.
 
-Les démarches et les questions ont un champ `crea` (« Étape de la création ») qui vaut la clé d'une étape (`avant`, `bmc`, `marche`, `previsionnel`, `statut`, `financement`, `bp`, `formalites`, `apres`) ou rien. Chaque étape de `#creation` liste ses démarches et ses questions, avec de quoi en ajouter ; les listes Démarches et Questions ont un filtre par étape ; le tri d'une réunion propose aussi l'étape.
+Les démarches, les questions, les infos et liens, les idées d'outils et les fichiers ont un champ `crea` (« Étapes de la création ») : zéro, une ou plusieurs clés d'étape séparées par une espace (`avant`, `bmc`, `marche`, `previsionnel`, `statut`, `financement`, `bp`, `formalites`, `apres`). Rien : général. Les outils de l'onglet Outils gardent leurs étapes dans `reglages/outils` (`e_<outil>`, par défaut `ETAPES_OUTILS`). Un fichier peut aussi être relié à une réunion (`reunion` : l'identifiant `reunion-…`) ; il reste dans l'onglet Fichiers. Chaque étape de `#creation` montre tout ce qui y est rangé ; chaque réunion montre les étapes de ses fiches et ses fichiers. Les listes ont un filtre par étape ; le tri d'une réunion propose aussi les étapes.
 
 ## Outils à ouvrir (onglet Outils)
 

@@ -16,14 +16,14 @@ const TEINTE = {
   'Idée': 'gris', 'Brouillon': 'jaune', 'À tester': 'bleu', 'Validé': 'vert', 'Abandonné': 'rouge',
   'Sûr': 'vert', 'Estimation': 'jaune', 'À vérifier': 'orange', 'À mettre à jour': 'rouge'
 };
-// t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »), crea (une des étapes de la création, voir CREATION)
+// t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »), crea (une ou plusieurs étapes de la création, clés séparées par une espace, voir CREATION)
 const ONGLETS = {
   demarches: {
     nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'etape', statut: 'statut',
     aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Résultat ou lien ».',
     champs: [
       ['nom', 'Démarche', 'long'], ['qui', 'Qui', 'choix'], ['statut', 'Statut', 'statut'],
-      ['pourLe', 'Pour le', 'date'], ['crea', 'Étape de la création', 'crea'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
+      ['pourLe', 'Pour le', 'date'], ['crea', 'Étapes de la création', 'crea'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
   },
   rendezvous: {
     nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
@@ -38,7 +38,7 @@ const ONGLETS = {
     aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
     champs: [
       ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
-      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['crea', 'Étape de la création', 'crea'], ['theme', 'Thème', 'choix'],
+      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['crea', 'Étapes de la création', 'crea'], ['theme', 'Thème', 'choix'],
       ['contexte', 'Ce qu’on sait déjà', 'long']]
   },
   bibliotheque: {
@@ -46,7 +46,7 @@ const ONGLETS = {
     aide: 'Les sites utiles, les chiffres clés et les règles, avec leurs liens. Pour un document, utilisez l’onglet Fichiers.',
     champs: [
       ['nom', 'Nom', 'long'], ['type', 'Type', 'choix'], ['info', 'Ce qu’il faut savoir', 'long'],
-      ['lien', 'Lien', 'texte'], ['fiabilite', 'Fiabilité', 'statut']]
+      ['lien', 'Lien', 'texte'], ['fiabilite', 'Fiabilité', 'statut'], ['crea', 'Étapes de la création', 'crea']]
   },
   brouillons: {
     nom: 'Outils', ajout: 'Ajouter une idée d’outil', un: 'Idée d’outil', statut: 'statut',
@@ -54,7 +54,7 @@ const ONGLETS = {
     champs: [
       ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
       ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
-      ['remarques', 'Vos remarques', 'long']]
+      ['remarques', 'Vos remarques', 'long'], ['crea', 'Étapes de la création', 'crea']]
   }
 };
 const ORDRE = ['accueil', 'reunions', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
@@ -301,7 +301,7 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (o === 'creation') { if (['reglages', 'demarches', 'questions'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep]')) etat.creaEnAttente = true; else pageCreation(); } }
+  else if (o === 'creation') { if (['reglages', 'demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep]')) etat.creaEnAttente = true; else pageCreation(); } }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
@@ -413,9 +413,31 @@ const CREATION = [
       ['ap12', 'Suivre les chiffres chaque mois et comparer au prévisionnel pour ajuster.']] }
 ];
 const casesDe = e => e.cases.filter(c => Array.isArray(c));
-const nomCrea = k => (CREATION.find(e => e.k === k) || {}).court || '';
-const choixCrea = v => `<select name="crea"><option value="">Pas encore classée</option>${CREATION.map(e => `<option value="${e.k}"${e.k === v ? ' selected' : ''}>${ech(e.court)}</option>`).join('')}</select>`;
-const etiquetteCrea = k => nomCrea(k) ? `<span class="etiquette-crea">${ech(nomCrea(k))}</span>` : '';
+// Une fiche, un fichier ou un outil peut aller dans plusieurs étapes : « bmc marche ». Rien : général.
+const creaDe = v => String(v || '').split(/\s+/).filter(k => CREATION.some(e => e.k === k));
+const courtDe = k => CREATION.find(e => e.k === k).court;
+const nomCrea = v => creaDe(v).map(courtDe).join(', ');
+const cochesCrea = (titre, v) => { const d = creaDe(v); return `<fieldset class="crea-choix"><legend>${titre}</legend><div class="puces">${CREATION.map(e => `<label class="puce"><input type="checkbox" name="crea" value="${e.k}"${d.includes(e.k) ? ' checked' : ''}><span>${ech(e.court)}</span></label>`).join('')}</div>
+  <p class="petit">Une ou plusieurs étapes. Rien de coché : général.</p></fieldset>`; };
+const creaCoches = r => [...r.querySelectorAll('input[name=crea]:checked')].map(i => i.value).join(' ');
+const etiquetteCrea = v => creaDe(v).map(k => `<span class="etiquette-crea">${ech(courtDe(k))}</span>`).join('');
+// Les étapes des outils de l'onglet Outils, rangées dans reglages/outils (e_<outil>). Sans choix de l'équipe : celles-ci.
+const ETAPES_OUTILS = { bmc: 'bmc', soncase: 'marche', site: 'marche', creneaux: '' };
+const creaOutil = o => { const v = objet('outils')['e_' + o]; return v === undefined ? ETAPES_OUTILS[o] || '' : v; };
+const outilsPresents = () => Object.keys(FOURNIS).filter(o => !objet('outils')['x_' + o]).map(o => ({ id: o, nom: FOURNIS[o] }))
+  .concat(tableauxPerso().map(t => ({ id: t.id, nom: t.nom })));
+// Petite fenêtre pour ranger un fichier ou un outil : ses étapes, et pour un fichier, sa réunion.
+function rangerDans(titre, crea, reunion, sauve) {
+  const avecR = reunion !== undefined;
+  fiche.innerHTML = `<form method="dialog" id="fRanger"><div class="fiche-tete"><h2>Ranger</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps"><p><b>${ech(titre)}</b></p>${cochesCrea('Étapes de la création', crea)}
+    ${avecR ? `<label>Réunion<select name="reunion"><option value="">Aucune</option>${reunions().map(r => `<option value="${ech(r.id)}"${r.id === reunion ? ' selected' : ''}>${ech(r.nom)}${r.date ? ' (' + ech(dateFr(r.date)) + ')' : ''}</option>`).join('')}</select></label>
+      <p class="petit">Le fichier s’affichera aussi sous cette réunion. Il reste toujours dans l’onglet Fichiers.</p>` : ''}</div>
+    <div class="fiche-pied"><span></span><button class="plein">Enregistrer</button></div></form>`;
+  const f = $('#fRanger'); $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+  f.onsubmit = ev => { ev.preventDefault(); sauve(creaCoches(f), avecR ? f.elements.reunion.value : undefined); fiche.close(); };
+  fiche.showModal();
+}
 // Une étape : combien de cases cochées, sur combien qui nous concernent.
 function compteEtape(e) {
   const o = objet('creation'), l = casesDe(e).filter(c => o['c_' + c[0]] !== 'non');
@@ -450,14 +472,22 @@ function pageCreation() {
   };
   // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
   const lies = e => {
-    const dem = D('demarches').filter(d => d.crea === e.k).sort((a, b) => (a.statut === 'Fait') - (b.statut === 'Fait'));
-    const qs = D('questions').filter(q => q.crea === e.k).sort((a, b) => (a.statut !== 'Ouverte') - (b.statut !== 'Ouverte'));
+    const ici = x => creaDe(x.crea).includes(e.k);
+    const dem = D('demarches').filter(ici).sort((a, b) => (a.statut === 'Fait') - (b.statut === 'Fait'));
+    const qs = D('questions').filter(ici).sort((a, b) => (a.statut !== 'Ouverte') - (b.statut !== 'Ouverte'));
+    const infos = D('bibliotheque').filter(ici), idees = D('brouillons').filter(ici);
+    const outils = outilsPresents().filter(t => creaDe(creaOutil(t.id)).includes(e.k)), fich = D('fichiers').filter(f => !f.corbeille && ici(f));
+    const nbOuv = qs.filter(q => q.statut === 'Ouverte').length;
+    const partie = (titre, n, contenu) => n ? `<h3 class="sous-titre">${titre}</h3>${contenu}` : '';
+    const rien = !dem.length && !qs.length && !infos.length && !idees.length && !outils.length && !fich.length;
     return `<div class="lies">
-      <h3 class="sous-titre">Démarches de cette étape${dem.length ? ` <span>${dem.filter(d => d.statut !== 'Fait').length} à faire</span>` : ''}</h3>
-      ${dem.length ? `<ul class="lignes" data-coll="demarches">${dem.map(d => ligneDemarche(d, true)).join('')}</ul>` : '<p class="petit">Aucune pour le moment.</p>'}
-      <h3 class="sous-titre">Questions de cette étape${qs.length ? ` <span>${qs.filter(q => q.statut === 'Ouverte').length} ouverte${qs.filter(q => q.statut === 'Ouverte').length > 1 ? 's' : ''}</span>` : ''}</h3>
-      ${qs.length ? `<ul class="lignes" data-coll="questions">${qs.map(q => ligne('questions', q)).join('')}</ul>` : '<p class="petit">Aucune pour le moment.</p>'}
-      <p class="actions"><button class="bouton-clair" data-ajoute="questions" data-k="${e.k}">Ajouter une question</button><button class="bouton-clair" data-ajoute="demarches" data-k="${e.k}">Ajouter une démarche</button></p></div>`;
+      ${rien ? '<p class="petit">Rien n’est encore rangé dans cette étape : démarches, questions, infos, outils ou fichiers.</p>' : ''}
+      ${partie(`Démarches <span>${dem.filter(d => d.statut !== 'Fait').length} à faire</span>`, dem.length, `<ul class="lignes" data-coll="demarches">${dem.map(d => ligneDemarche(d, true)).join('')}</ul>`)}
+      ${partie(`Questions <span>${pluriel(nbOuv, 'ouverte', 'ouvertes')}</span>`, qs.length, `<ul class="lignes" data-coll="questions">${qs.map(q => ligne('questions', q)).join('')}</ul>`)}
+      ${partie('Infos et liens', infos.length, `<ul class="lignes" data-coll="bibliotheque">${infos.map(x => ligne('bibliotheque', x)).join('')}</ul>`)}
+      ${partie('Outils', outils.length + idees.length, `${outils.length ? `<p class="actions">${outils.map(t => `<a class="lien" href="#${ech(t.id)}">${ech(t.nom)}</a>`).join('')}</p>` : ''}${idees.length ? `<ul class="lignes" data-coll="brouillons">${idees.map(x => ligne('brouillons', x)).join('')}</ul>` : ''}`)}
+      ${partie('Fichiers', fich.length, `<p class="actions">${fich.map(f => `<button class="lien" data-prendre="${ech(f.id)}">${ech(f.nom)}</button>`).join('')}</p>`)}
+      <p class="actions"><button class="bouton-clair" data-ajoute="questions" data-k="${e.k}">Ajouter une question</button><button class="bouton-clair" data-ajoute="demarches" data-k="${e.k}">Ajouter une démarche</button><button class="bouton-clair" data-ajoute="bibliotheque" data-k="${e.k}">Ajouter une info ou un lien</button></p></div>`;
   };
   p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
     <div class="titre"><h2>Les étapes de la création</h2></div>
@@ -492,6 +522,7 @@ function pageCreation() {
   $('#pdfTout').onclick = () => imprimerCreation(CREATION);
   p.querySelectorAll('[data-pdf]').forEach(b => { b.onclick = () => imprimerCreation(CREATION.filter(e => e.k === b.dataset.pdf)); });
   p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
+  p.querySelectorAll('.lies [data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) prendre(f); }; });
   if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
 }
 
@@ -595,7 +626,7 @@ function pageListe(o) {
   $('#ajouter').onclick = () => ouvrir(o, null);
   cartesOutils();
   const f = etat.filtres[o] = etat.filtres[o] || {}, aCrea = c.champs.some(k => k[2] === 'crea');
-  $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>${aCrea ? `<select id="fCrea" aria-label="Filtrer par étape de la création"><option value="">Toutes les étapes</option>${CREATION.map(e => `<option value="${e.k}"${f.crea === e.k ? ' selected' : ''}>${ech(e.court)}</option>`).join('')}<option value="-"${f.crea === '-' ? ' selected' : ''}>Pas encore classées</option></select>` : ''}`;
+  $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>${aCrea ? `<select id="fCrea" aria-label="Filtrer par étape de la création"><option value="">Toutes les étapes</option>${CREATION.map(e => `<option value="${e.k}"${f.crea === e.k ? ' selected' : ''}>${ech(e.court)}</option>`).join('')}<option value="-"${f.crea === '-' ? ' selected' : ''}>Général (sans étape)</option></select>` : ''}`;
   $('#filtres').classList.toggle('avec-crea', aCrea);
   if ($('#fCrea')) $('#fCrea').onchange = ev => { f.crea = ev.target.value; lignes(o); };
   $('#cherche').value = f.texte || '';
@@ -632,16 +663,16 @@ function ligne(o, x) {
     ${note('', x.objet)}${note('Lieu :', x.lieu)}${note('Retenu :', x.retenu)}${note('Suite :', x.suite)}</li>`;
   if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>${etiquetteCrea(x.crea)}`)}
     ${x.decision ? `<p class="decision"><span class="note-t">Décision :</span> ${avecLiens(x.decision)}</p>` : x.statut === 'Tranchée' ? '<p class="note alerte">La décision n’est pas écrite.</p>' : ''}${note('', x.contexte)}</li>`;
-  if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>`)}
+  if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>${etiquetteCrea(x.crea)}`)}
     ${note('', x.info)}${note('', x.lien)}</li>`;
-  return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
+  return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut) + etiquetteCrea(x.crea))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
 }
 function lignes(o) {
   const z = $('#lignes'), c = ONGLETS[o], f = etat.filtres[o] || {};
   if (!z) return;
   if (!etat.charge[o]) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   const mots = sansAccent(f.texte).split(/\s+/).filter(Boolean);
-  let l = D(o).filter(x => (!f.qui || concerne(x, f.qui)) && (!f.crea || (f.crea === '-' ? !x.crea : x.crea === f.crea))
+  let l = D(o).filter(x => (!f.qui || concerne(x, f.qui)) && (!f.crea || (f.crea === '-' ? !creaDe(x.crea).length : creaDe(x.crea).includes(f.crea)))
     && (!f.statut || (f.statut === 'Pas finies' ? x.statut !== 'Fait' : x[c.statut] === f.statut))
     && mots.every(m => sansAccent(c.champs.map(k => k[2] === 'crea' ? nomCrea(x[k[0]]) : x[k[0]]).join(' ')).includes(m)));
   if (o === 'rendezvous') l = l.slice().sort((a, b) => {
@@ -736,7 +767,7 @@ function ouvrir(o, x, defaut) {
   const champ = ([k, nom, t]) => {
     const v = x[k] || '';
     if (k === 'qui') return cochesQui(nom, v);
-    if (t === 'crea') return `<label>${nom}${choixCrea(v)}</label>`;
+    if (t === 'crea') return cochesCrea(nom, v);
     if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : k === 'remarque' ? 6 : 3}"${k === 'nom' ? ' required' : k === 'remarque' ? ' class="grand" placeholder="Ce qui a été fait, la réponse obtenue, un lien…"' : ''}>${ech(v)}</textarea></label>`;
     if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
     if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
@@ -755,8 +786,9 @@ function ouvrir(o, x, defaut) {
   f.querySelectorAll('select').forEach(s => {
     s.onchange = () => { const a = f.elements[s.name + '__autre']; if (a) { a.parentNode.hidden = s.value !== '__autre'; if (s.value === '__autre') a.focus(); } };
   });
-  const lire = () => Object.fromEntries(c.champs.map(([k]) => {
+  const lire = () => Object.fromEntries(c.champs.map(([k, , t]) => {
     if (k === 'qui') return [k, quiCoches(f)];
+    if (t === 'crea') return [k, creaCoches(f)];
     let v = f.elements[k].value;
     if (v === '__autre') v = f.elements[k + '__autre'].value;
     return [k, v.trim()];
@@ -931,16 +963,36 @@ function listeReunions() {
   const l = reunions();
   z.innerHTML = l.length ? `<ul class="lignes">${l.map(r => {
     const faites = (r.crees || []).map(c => Object.assign({ fiche: D(c.o).find(x => x.id === c.id) }, c)).filter(c => c.fiche);
+    const etapes = [...new Set([].concat(...faites.map(c => creaDe(c.fiche.crea))))].sort((a, b) => CREATION.findIndex(e => e.k === a) - CREATION.findIndex(e => e.k === b));
+    const fich = D('fichiers').filter(f => !f.corbeille && f.reunion === r.id);
     return `<li class="ligne"><button class="corps" data-reunion="${ech(r.id)}"><b>${ech(r.nom)}</b><span class="infos"><span>${ech(dateFr(r.date, true))}</span>${r.presents ? `<span>Présents : ${ech(r.presents)}</span>` : ''}</span></button>
       ${synthese(r) ? `<p class="note resume">${avecLiens(synthese(r))}</p>` : ''}
       ${faites.length ? `<details><summary>${pluriel(faites.length, 'fiche créée', 'fiches créées')}</summary><ul>${faites.map(c => `<li><button class="lien" data-va="${c.o}" data-id="${ech(c.id)}">${ech(c.fiche.nom)}</button> <span class="petit">${GENRES[c.o]}</span></li>`).join('')}</ul></details>` : ''}
-      <p class="actions"><button class="lien" data-trier="${ech(r.id)}">${faites.length ? 'Chercher d’autres fiches à créer' : 'Créer les fiches'}</button><button class="lien" data-imprimer="${ech(r.id)}">Imprimer ou enregistrer en PDF</button></p></li>`;
+      ${etapes.length ? `<p class="infos etapes-reunion"><span>Étapes abordées :</span>${etapes.map(k => `<a class="etiquette-crea" href="#creation" data-etape="${k}">${ech(courtDe(k))}</a>`).join('')}</p>` : ''}
+      ${fich.length ? `<p class="infos"><span>${fich.length > 1 ? 'Fichiers :' : 'Fichier :'}</span>${fich.map(f => `<button class="lien" data-prendre="${ech(f.id)}">${ech(f.nom)}</button>`).join('')}</p>` : ''}
+      <p class="actions"><button class="lien" data-relier="${ech(r.id)}">Relier un fichier</button><button class="lien" data-trier="${ech(r.id)}">${faites.length ? 'Chercher d’autres fiches à créer' : 'Créer les fiches'}</button><button class="lien" data-imprimer="${ech(r.id)}">Imprimer ou enregistrer en PDF</button></p></li>`;
   }).join('')}</ul>` : '<p class="vide">Aucune réunion pour le moment. Utilisez le bouton « Ajouter une réunion ».</p>';
   const trouve = id => l.find(r => r.id === id);
   z.querySelectorAll('[data-reunion]').forEach(b => { b.onclick = () => ouvrirReunion(trouve(b.dataset.reunion)); });
   z.querySelectorAll('[data-trier]').forEach(b => { b.onclick = () => ouvrirTri(trouve(b.dataset.trier)); });
+  z.querySelectorAll('[data-relier]').forEach(b => { b.onclick = () => relierFichier(trouve(b.dataset.relier)); });
+  z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) prendre(f); }; });
+  z.querySelectorAll('[data-etape]').forEach(a => { a.onclick = () => { etat.etapeVisee = a.dataset.etape; }; });
   z.querySelectorAll('[data-imprimer]').forEach(b => { b.onclick = () => imprimerReunion(trouve(b.dataset.imprimer)); });
   z.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { const x = D(b.dataset.va).find(y => y.id === b.dataset.id); if (x) ouvrir(b.dataset.va, x); }; });
+}
+const nomReunion = id => { const r = id && reunions().find(x => x.id === id); return r ? r.nom + (r.date ? ' (' + dateFr(r.date) + ')' : '') : ''; };
+// Relier un fichier déjà envoyé à une réunion : il reste dans Fichiers, et s'affiche aussi sous la réunion.
+function relierFichier(r) {
+  const l = D('fichiers').filter(f => !f.corbeille).sort((a, b) => (a.reunion === r.id) - (b.reunion === r.id) || b.le - a.le);
+  if (!l.length) return dire('Aucun fichier pour le moment. Envoyez-le d’abord dans l’onglet Fichiers.');
+  fiche.innerHTML = `<form method="dialog" id="fRelier"><div class="fiche-tete"><h2>Relier un fichier</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps"><p>À la réunion <b>${ech(r.nom)}</b>. Le fichier reste aussi dans l’onglet Fichiers.</p>
+      <label>Fichier<select name="f">${l.map(f => `<option value="${ech(f.id)}"${f.reunion === r.id ? ' disabled' : ''}>${ech(f.nom)}${f.reunion === r.id ? ' (déjà relié)' : ''}</option>`).join('')}</select></label></div>
+    <div class="fiche-pied"><span></span><button class="plein">Relier</button></div></form>`;
+  const f = $('#fRelier'); $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+  f.onsubmit = ev => { ev.preventDefault(); const id = f.elements.f.value; fiche.close(); if (id) enregistre(B.modifie('fichiers', id, { reunion: r.id }), 'Fichier relié à la réunion.'); };
+  fiche.showModal();
 }
 const CHAMPS_REUNION = ['nom', 'date', 'presents', 'synthese', 'quiFait', 'questions', 'rdvDate', 'rdvHeure', 'rdvAConfirmer', 'objectif'];
 function ouvrirReunion(r) {
@@ -1009,7 +1061,7 @@ function ouvrirTri(r) {
       <div class="tri-detail"><label><span class="tri-nom"></span><textarea name="nom" rows="2">${ech(t.nom)}</textarea></label>
         ${cochesQui('Qui', t.qui)}
         <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label>
-        <label class="tri-crea">Étape de la création${choixCrea('')}</label></div></fieldset>`;
+        <div class="tri-crea">${cochesCrea('Étapes de la création', '')}</div></div></fieldset>`;
   fiche.innerHTML = `<form method="dialog" id="fTri">
     <div class="fiche-tete"><h2>Fiches proposées</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps"><p>Vérifiez, corrigez, puis ajoutez. Rien n’est créé avant.</p>${props.map(bloc).join('')}</div>
@@ -1022,7 +1074,7 @@ function ouvrirTri(r) {
       b.classList.toggle('tri-non', !g); b.querySelector('.tri-detail').hidden = !g;
       b.querySelector('.tri-nom').textContent = g === 'rendezvous' ? 'Avec qui' : g === 'bibliotheque' ? 'Nom' : g === 'questions' ? 'Question' : 'Démarche';
       b.querySelector('.tri-date').hidden = !['demarches', 'rendezvous'].includes(g); b.querySelector('.qui-choix').hidden = g === 'bibliotheque';
-      b.querySelector('.tri-crea').hidden = !['demarches', 'questions'].includes(g);
+      b.querySelector('.tri-crea').hidden = !['demarches', 'questions', 'bibliotheque'].includes(g);
     });
     $('#creer').textContent = n ? 'Ajouter ' + pluriel(n, 'fiche', 'fiches') : 'Aucune fiche à ajouter'; $('#creer').disabled = !n;
   };
@@ -1032,13 +1084,13 @@ function ouvrirTri(r) {
     ev.preventDefault();
     const maintenant = Date.now(), vu = `Vu en réunion le ${r.date.split('-').reverse().join('/')}.`, lot = [], crees = [];
     blocs.forEach((b, i) => {
-      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = quiCoches(b), date = val(b, 'date').value, crea = val(b, 'crea').value, t = props[i];
+      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = quiCoches(b), date = val(b, 'date').value, crea = creaCoches(b), t = props[i];
       if (!o || !nom) return;
       const id = B.nouvelId(o), commun = Object.assign({ nom, ordre: maintenant + i }, signature());
       const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, crea, etape: '', remarque: (t.plus ? t.plus + '\n' : '') + vu }
         : o === 'questions' ? { qui, statut: 'Ouverte', decision: '', echeance: '', crea, theme: '', contexte: (t.texte !== nom ? t.texte + '\n' : '') + vu }
         : o === 'rendezvous' ? { qui, statut: !date ? 'À prendre' : t.aConfirmer === false ? 'Confirmé' : 'À confirmer', date, heure: date ? t.heure || '' : '', objet: t.objet || t.texte, lieu: '', retenu: '', suite: '' }
-        : { type: t.lien ? 'Site utile' : '', info: (t.texte === nom ? '' : t.texte + '\n') + vu, lien: t.lien || '', fiabilite: 'À vérifier', ajouteLe: aujourdhui() };
+        : { type: t.lien ? 'Site utile' : '', info: (t.texte === nom ? '' : t.texte + '\n') + vu, lien: t.lien || '', fiabilite: 'À vérifier', ajouteLe: aujourdhui(), crea };
       lot.push({ coll: o, id, donnees: Object.assign(commun, donnees) }); crees.push({ o, id, texte: t.texte });
     });
     const reunion = Object.assign({}, r); delete reunion.id;
@@ -1078,12 +1130,17 @@ function imprimerCreation(etapes) {
       return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
         ${o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : '<p class="i-vide">Pas encore de réponse.</p>'}</div>`).join('') : '';
     }).join('');
-    const dem = D('demarches').filter(d => d.crea === e.k), qs = D('questions').filter(q => q.crea === e.k);
+    const ici = x => creaDe(x.crea).includes(e.k), dem = D('demarches').filter(ici), qs = D('questions').filter(ici);
+    const infos = D('bibliotheque').filter(ici), fich = D('fichiers').filter(f => !f.corbeille && ici(f));
+    const outils = outilsPresents().filter(t => creaDe(creaOutil(t.id)).includes(e.k)).map(t => t.nom).concat(D('brouillons').filter(ici).map(x => x.nom));
     const decidees = qs.filter(q => q.decision), ouvertes = qs.filter(q => !q.decision && q.statut !== 'Tranchée'), n = compteEtape(e);
     return `<section class="i-etape"><h2>${ech(e.nom)}</h2><p class="i-compte">${pluriel(n.faites, 'case cochée', 'cases cochées')} sur ${n.total}</p>${blocs}
       ${decidees.length ? `<h3>Ce que nous avons décidé</h3><ul>${decidees.map(q => `<li><b>${ech(q.nom)}</b> ${ech(q.decision)}</li>`).join('')}</ul>` : ''}
       ${dem.length ? `<h3>Démarches</h3><ul>${dem.map(d => `<li>${d.statut === 'Fait' ? 'Fait' : 'À faire'} : ${ech(d.nom)}${d.remarque ? ` (${ech(d.remarque)})` : ''}</li>`).join('')}</ul>` : ''}
-      ${ouvertes.length ? `<h3>Questions encore ouvertes</h3><ul>${ouvertes.map(q => `<li>${ech(q.nom)}</li>`).join('')}</ul>` : ''}</section>`;
+      ${ouvertes.length ? `<h3>Questions encore ouvertes</h3><ul>${ouvertes.map(q => `<li>${ech(q.nom)}</li>`).join('')}</ul>` : ''}
+      ${infos.length ? `<h3>Infos et liens</h3><ul>${infos.map(x => `<li><b>${ech(x.nom)}</b>${x.info ? ' ' + ech(x.info) : ''}${x.lien ? ' ' + ech(x.lien) : ''}</li>`).join('')}</ul>` : ''}
+      ${outils.length ? `<h3>Outils</h3><ul>${outils.map(n => `<li>${ech(n)}</li>`).join('')}</ul>` : ''}
+      ${fich.length ? `<h3>Fichiers</h3><ul>${fich.map(f => `<li>${ech(f.nom)}</li>`).join('')}</ul>` : ''}</section>`;
   }).join('');
   imprimer(`<h1>Notre projet de création d’entreprise</h1><p class="i-date">Récapitulatif au ${jour}</p>${corps}`,
     etapes.length === 1 ? `Création - ${etapes[0].court}` : 'Création d’entreprise - récapitulatif');
@@ -1136,7 +1193,8 @@ function cartesOutils() {
   const z = $('#cartesOutils'); if (!z) return;
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
   const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
-  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span></a><button type="button" data-ote="${ech(o)}" aria-label="Supprimer : ${ech(nom)}">Supprimer</button></div>`;
+  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
+    <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Étapes : ${ech(nom)}">Étapes</button><button type="button" data-ote="${ech(o)}" aria-label="Supprimer : ${ech(nom)}">Supprimer</button></span></div>`;
   const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
     site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
     creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée' };
@@ -1146,6 +1204,8 @@ function cartesOutils() {
     + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
   z.querySelectorAll('[data-ote]').forEach(b => { b.onclick = () => oterOutil(b.dataset.ote); });
+  z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => { const o = b.dataset.etapes, t = outilsPresents().find(x => x.id === o);
+    rangerDans(t ? t.nom : o, creaOutil(o), undefined, crea => enregistre(garde('outils', { ['e_' + o]: crea }, 'outils'), 'Rangé.')); }; });
   z.querySelectorAll('[data-remet]').forEach(b => { b.onclick = () => enregistre(garde('outils', { ['x_' + b.dataset.remet]: false }, 'outils'), 'Remis, avec son contenu.'); });
 }
 // Les outils fournis par l'appli : les supprimer les retire de la liste pour toute l'équipe, mais garde leur contenu.
@@ -1537,14 +1597,16 @@ function listeFichiers() {
         <span class="infos"><span>${taille(f.taille)}</span><span>Supprimé par ${ech(f.corbeille.par)}, ${quand(f.corbeille.le)}</span></span></div>
         <p class="actions"><button class="lien" data-remettre="${ech(f.id)}">Remettre</button><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien danger" data-effacer="${ech(f.id)}">Supprimer pour de bon</button></p></li>`).join('')}</ul></details>` : '';
   z.innerHTML = (l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
-      <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span></span></button>
+      <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span>${etiquetteCrea(f.crea)}${nomReunion(f.reunion) ? `<span class="etiquette-crea">Réunion : ${ech(nomReunion(f.reunion))}</span>` : ''}</span></button>
       ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
-      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
+      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-ranger="${ech(f.id)}">Ranger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
       ${place}`
     : `<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>${jetes.length ? place : ''}`) + corbeille;
   const trouve = id => tout.find(f => f.id === id);
   const cb = $('#corbeille'); if (cb) cb.ontoggle = () => { etat.corbeilleOuverte = cb.open; };
   z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => prendre(trouve(b.dataset.prendre)); });
+  z.querySelectorAll('[data-ranger]').forEach(b => { b.onclick = () => { const f = trouve(b.dataset.ranger);
+    rangerDans(f.nom, f.crea, f.reunion || '', (crea, reunion) => enregistre(B.modifie('fichiers', f.id, { crea, reunion }), 'Rangé.')); }; });
   z.querySelectorAll('[data-remplacer]').forEach(b => { b.onclick = () => {
     const c = $('#choixR'), id = b.dataset.remplacer;
     c.onchange = () => { const g = c.files[0], f = D('fichiers').find(x => x.id === id); c.value = ''; if (g && f) remplacer(f, g); };
@@ -1720,7 +1782,8 @@ async function dessinerAuto() {
   const z = $('#auto'); if (!z) return;
   if (!copieAutoPossible()) { z.innerHTML = '<p class="petit">Elle marche sur ordinateur, avec Chrome ou Edge. Sur cet appareil, utilisez « Télécharger la copie ».</p>'; return; }
   const d = await dossierLu(), r = reglageAuto();
-  if (!$('#auto')) return;
+  // La page a pu être redessinée pendant l'attente : ce bloc n'est alors plus affiché.
+  if (!z.isConnected) return;
   z.innerHTML = !d ? `<p>Quand vous ouvrez l’appli sur cet ordinateur, elle enregistre la copie toute seule dans un dossier de votre choix.</p>
       <p class="actions"><button class="plein" id="choisirDossier">Choisir le dossier</button></p>`
     : `<p>Dossier : <b>${ech(d.name || 'choisi')}</b>. Dernière copie : ${r.derniere ? quand(r.derniere) : 'pas encore faite'}.</p>
@@ -1743,12 +1806,19 @@ async function dessinerAuto() {
 }
 // Un fichier de rangement ({appli, rangement: [{coll, id, crea}]}) ne change que l'étape de la création des lignes qui existent.
 // Pas de signature : ranger n'est pas modifier, et 40 lignes n'ont pas à remplir « Ce qui a changé ».
+// Lignes possibles : demarches, questions, bibliotheque, brouillons, fichiers (avec « reunion » en plus), outils (bmc, soncase, site, creneaux, tableau-…).
 async function rangerDepuis(l) {
-  const ok = l.filter(x => ['demarches', 'questions'].includes(x.coll) && D(x.coll).some(y => y.id === x.id) && (!x.crea || CREATION.some(e => e.k === x.crea)));
+  const bonnes = x => typeof x.crea === 'string' && creaDe(x.crea).join(' ') === x.crea.trim().split(/\s+/).filter(Boolean).join(' ');
+  const ok = l.filter(x => bonnes(x) && (x.coll === 'outils' ? outilsPresents().some(t => t.id === x.id)
+    : ['demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(x.coll) && D(x.coll).some(y => y.id === x.id)));
   if (!ok.length) throw new Error('Rien à ranger dans ce fichier : les lignes n’existent pas dans l’appli.');
-  if (!confirm(`${pluriel(ok.length, 'ligne va être rangée', 'lignes vont être rangées')} dans une étape de la création. Rien d’autre ne change. Continuer ?`)) return;
-  await B.modifieTout(ok.map(x => ({ coll: x.coll, id: x.id, champs: { crea: x.crea || '' } })));
-  dire(`Rangement terminé : ${pluriel(ok.length, 'ligne rangée', 'lignes rangées')}.`);
+  if (!confirm(`${pluriel(ok.length, 'élément va être rangé', 'éléments vont être rangés')} dans les étapes de la création. Rien d’autre ne change. Continuer ?`)) return;
+  const lignes = ok.filter(x => x.coll !== 'outils').map(x => ({ coll: x.coll, id: x.id, champs: Object.assign({ crea: creaDe(x.crea).join(' ') },
+    x.coll === 'fichiers' && typeof x.reunion === 'string' && (!x.reunion || reunions().some(r => r.id === x.reunion)) ? { reunion: x.reunion } : {}) }));
+  const outils = ok.filter(x => x.coll === 'outils');
+  if (lignes.length) await B.modifieTout(lignes);
+  if (outils.length) await garde('outils', Object.fromEntries(outils.map(x => ['e_' + x.id, creaDe(x.crea).join(' ')])), 'outils');
+  dire(`Rangement terminé : ${pluriel(ok.length, 'élément rangé', 'éléments rangés')}.`);
 }
 async function importer(f) {
   if (!f) return;

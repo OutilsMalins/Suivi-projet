@@ -294,8 +294,8 @@ label.case input { width: 22px; min-height: 22px; height: 22px; margin: 0; accen
 .etapes svg { display: block; width: 100%; max-width: 360px; margin-top: 10px; font-family: system-ui, sans-serif; }
 
 /* « Qui » : des prénoms à cocher */
-.qui-choix { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
-.qui-choix legend { padding: 0; margin-bottom: 5px; font-weight: 600; font-size: 15px; }
+.qui-choix, .crea-choix { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
+.qui-choix legend, .crea-choix legend { padding: 0; margin-bottom: 5px; font-weight: 600; font-size: 15px; }
 .puces { display: flex; flex-wrap: wrap; gap: 8px; }
 .puce { position: relative; display: block; font-weight: 600; font-size: 16px; }
 .puce input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -337,3 +337,10 @@ table.statuts { margin: 4px 0 10px; }
 .reponse { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--encre-2); }
 .reponse textarea { margin-top: 4px; min-height: 64px; field-sizing: content; max-height: 50vh; }
 .etape-crea .faite .corps b { text-decoration: none; }
+/* Étapes d'un outil, d'un fichier, d'une réunion */
+.carte-boutons { display: flex; flex-direction: column; justify-content: center; }
+.carte-etapes { display: block; margin-top: 4px; font-size: 13px; color: #cfe3dc; }
+a.etiquette-crea { color: var(--encre-2); text-decoration: none; }
+a.etiquette-crea:hover { text-decoration: underline; }
+.etapes-reunion, .ligne > .infos { margin-top: 8px; }
+.crea-choix .puce { font-size: 15px; }
