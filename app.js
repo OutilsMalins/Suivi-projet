@@ -984,7 +984,8 @@ function propositions(r) {
     if (QUESTION.test(plat(s)) && !/\ba confirmer\b/.test(plat(s))) l.push({ genre: 'questions', nom: s, qui: 'À décider', texte: s });
     else { const t = tache(s, eq, '', true); if (t) l.push(Object.assign(t, { date: dateDe(s) })); }
   }));
-  l.forEach(t => { if (t.crea === undefined) t.crea = t.genre === 'rendezvous' ? '' : etapesDe(r).join(' '); });
+  // Hors des parties d'étape, une fiche prend l'étape abordée seulement s'il n'y en a qu'une : sinon, on choisit au tri.
+  l.forEach(t => { if (t.crea === undefined) t.crea = t.genre !== 'rendezvous' && etapesDe(r).length === 1 ? etapesDe(r)[0] : ''; });
   return l;
 }
 
