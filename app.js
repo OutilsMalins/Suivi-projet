@@ -16,14 +16,14 @@ const TEINTE = {
   'Idée': 'gris', 'Brouillon': 'jaune', 'À tester': 'bleu', 'Validé': 'vert', 'Abandonné': 'rouge',
   'Sûr': 'vert', 'Estimation': 'jaune', 'À vérifier': 'orange', 'À mettre à jour': 'rouge'
 };
-// t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »)
+// t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »), crea (une des étapes de la création, voir CREATION)
 const ONGLETS = {
   demarches: {
     nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'etape', statut: 'statut',
     aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Résultat ou lien ».',
     champs: [
       ['nom', 'Démarche', 'long'], ['qui', 'Qui', 'choix'], ['statut', 'Statut', 'statut'],
-      ['pourLe', 'Pour le', 'date'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
+      ['pourLe', 'Pour le', 'date'], ['crea', 'Étape de la création', 'crea'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
   },
   rendezvous: {
     nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
@@ -38,7 +38,7 @@ const ONGLETS = {
     aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
     champs: [
       ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
-      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['theme', 'Thème', 'choix'],
+      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['crea', 'Étape de la création', 'crea'], ['theme', 'Thème', 'choix'],
       ['contexte', 'Ce qu’on sait déjà', 'long']]
   },
   bibliotheque: {
@@ -301,7 +301,7 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (o === 'creation') { if (c === 'reglages') pageCreation(); }
+  else if (o === 'creation') { if (['reglages', 'demarches', 'questions'].includes(c)) pageCreation(); }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
@@ -413,6 +413,9 @@ const CREATION = [
       ['ap12', 'Suivre les chiffres chaque mois et comparer au prévisionnel pour ajuster.']] }
 ];
 const casesDe = e => e.cases.filter(c => Array.isArray(c));
+const nomCrea = k => (CREATION.find(e => e.k === k) || {}).court || '';
+const choixCrea = v => `<select name="crea"><option value="">Pas encore classée</option>${CREATION.map(e => `<option value="${e.k}"${e.k === v ? ' selected' : ''}>${ech(e.court)}</option>`).join('')}</select>`;
+const etiquetteCrea = k => nomCrea(k) ? `<span class="etiquette-crea">${ech(nomCrea(k))}</span>` : '';
 // Une étape : combien de cases cochées, sur combien qui nous concernent.
 function compteEtape(e) {
   const o = objet('creation'), l = casesDe(e).filter(c => o['c_' + c[0]] !== 'non');
@@ -444,6 +447,17 @@ function pageCreation() {
       <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
         ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span></div></li>`;
   };
+  // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
+  const lies = e => {
+    const dem = D('demarches').filter(d => d.crea === e.k).sort((a, b) => (a.statut === 'Fait') - (b.statut === 'Fait'));
+    const qs = D('questions').filter(q => q.crea === e.k).sort((a, b) => (a.statut !== 'Ouverte') - (b.statut !== 'Ouverte'));
+    return `<div class="lies">
+      <h3 class="sous-titre">Démarches de cette étape${dem.length ? ` <span>${dem.filter(d => d.statut !== 'Fait').length} à faire</span>` : ''}</h3>
+      ${dem.length ? `<ul class="lignes" data-coll="demarches">${dem.map(d => ligneDemarche(d, true)).join('')}</ul>` : '<p class="petit">Aucune pour le moment.</p>'}
+      <h3 class="sous-titre">Questions de cette étape${qs.length ? ` <span>${qs.filter(q => q.statut === 'Ouverte').length} ouverte${qs.filter(q => q.statut === 'Ouverte').length > 1 ? 's' : ''}</span>` : ''}</h3>
+      ${qs.length ? `<ul class="lignes" data-coll="questions">${qs.map(q => ligne('questions', q)).join('')}</ul>` : '<p class="petit">Aucune pour le moment.</p>'}
+      <p class="actions"><button class="bouton-clair" data-ajoute="questions" data-k="${e.k}">Ajouter une question</button><button class="bouton-clair" data-ajoute="demarches" data-k="${e.k}">Ajouter une démarche</button></p></div>`;
+  };
   p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
     <div class="titre"><h2>Les étapes de la création</h2></div>
     <p class="aide">Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
@@ -454,11 +468,14 @@ function pageCreation() {
         ${e.tableau ? `<table class="statuts"><thead><tr><th>Si on est…</th><th>Formes possibles</th></tr></thead><tbody>${e.tableau.map(r => `<tr><td>${ech(r[0])}</td><td>${ech(r[1])}</td></tr>`).join('')}</tbody></table>` : ''}
         ${e.outil ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
         <ul class="lignes">${e.cases.map(c => Array.isArray(c) ? uneCase(c) : `</ul><h3 class="sous-titre">${ech(c)}</h3><ul class="lignes">`).join('')}</ul>
+        ${lies(e)}
       </details>`; }).join('')}
     <p class="petit source">D’après les guides de Bpifrance Création, des CCI et d’Entreprendre Service Public.</p>`;
   const met = (id, v) => enregistre(garde('creation', { ['c_' + id]: v, ['q_' + id]: v ? monNom() : '', ['t_' + id]: v ? Date.now() : 0 }, 'creation'));
   p.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => met(b.dataset.case, o['c_' + b.dataset.case] === 'fait' ? '' : 'fait'); });
   p.querySelectorAll('[data-non]').forEach(b => { b.onclick = () => met(b.dataset.non, o['c_' + b.dataset.non] === 'non' ? '' : 'non'); });
+  p.querySelectorAll('ul[data-coll]').forEach(u => brancherLignes(u, u.dataset.coll));
+  p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
   if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
 }
 
@@ -561,8 +578,10 @@ function pageListe(o) {
     ${o === 'brouillons' ? '<h3 class="sous-titre">Nos outils</h3><div id="cartesOutils"></div><h3 class="sous-titre">Idées d’outils</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
   $('#ajouter').onclick = () => ouvrir(o, null);
   cartesOutils();
-  $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>`;
-  const f = etat.filtres[o] = etat.filtres[o] || {};
+  const f = etat.filtres[o] = etat.filtres[o] || {}, aCrea = c.champs.some(k => k[2] === 'crea');
+  $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>${aCrea ? `<select id="fCrea" aria-label="Filtrer par étape de la création"><option value="">Toutes les étapes</option>${CREATION.map(e => `<option value="${e.k}"${f.crea === e.k ? ' selected' : ''}>${ech(e.court)}</option>`).join('')}<option value="-"${f.crea === '-' ? ' selected' : ''}>Pas encore classées</option></select>` : ''}`;
+  $('#filtres').classList.toggle('avec-crea', aCrea);
+  if ($('#fCrea')) $('#fCrea').onchange = ev => { f.crea = ev.target.value; lignes(o); };
   $('#cherche').value = f.texte || '';
   $('#cherche').oninput = ev => { f.texte = ev.target.value; lignes(o); };
   $('#fQui').onchange = ev => { f.qui = ev.target.value; lignes(o); };
@@ -585,7 +604,7 @@ function ligneDemarche(d, court) {
   return `<li class="ligne avec-coche${fait ? ' faite' : ''}">
     <button class="coche" data-coche="${ech(d.id)}" aria-pressed="${fait}" aria-label="${fait ? 'Remettre à faire' : 'Marquer comme fait'} : ${ech(d.nom)}"></button>
     <button class="corps" data-ouvre="${ech(d.id)}"><b>${ech(d.nom)}</b>
-      <span class="infos">${court ? '' : `<span class="qui">${ech(d.qui || 'À décider')}</span>`}${pastille(d.statut)}${d.pourLe ? `<span class="${enRetard(d) ? 'alerte' : ''}">${enRetard(d) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(d.pourLe)}</span>` : ''}</span></button>
+      <span class="infos">${court ? '' : `<span class="qui">${ech(d.qui || 'À décider')}</span>`}${pastille(d.statut)}${court ? '' : etiquetteCrea(d.crea)}${d.pourLe ? `<span class="${enRetard(d) ? 'alerte' : ''}">${enRetard(d) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(d.pourLe)}</span>` : ''}</span></button>
     ${d.remarque && !court ? `<p class="note">${avecLiens(d.remarque)}</p>` : ''}</li>`;
 }
 function ligne(o, x) {
@@ -595,7 +614,7 @@ function ligne(o, x) {
   const qui = x.qui ? `<span class="qui">${ech(x.qui)}</span>` : '';
   if (o === 'rendezvous') return `<li class="ligne${['Fait', 'Annulé'].includes(x.statut) ? ' passe' : ''}">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${x.date ? ech(dateFr(x.date, true)) + (x.heure ? ' à ' + ech(x.heure.replace(':', ' h ')) : '') : 'Date à fixer'}</span>`)}
     ${note('', x.objet)}${note('Lieu :', x.lieu)}${note('Retenu :', x.retenu)}${note('Suite :', x.suite)}</li>`;
-  if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>`)}
+  if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>${etiquetteCrea(x.crea)}`)}
     ${x.decision ? `<p class="decision"><span class="note-t">Décision :</span> ${avecLiens(x.decision)}</p>` : x.statut === 'Tranchée' ? '<p class="note alerte">La décision n’est pas écrite.</p>' : ''}${note('', x.contexte)}</li>`;
   if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>`)}
     ${note('', x.info)}${note('', x.lien)}</li>`;
@@ -606,9 +625,9 @@ function lignes(o) {
   if (!z) return;
   if (!etat.charge[o]) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   const mots = sansAccent(f.texte).split(/\s+/).filter(Boolean);
-  let l = D(o).filter(x => (!f.qui || concerne(x, f.qui))
+  let l = D(o).filter(x => (!f.qui || concerne(x, f.qui)) && (!f.crea || (f.crea === '-' ? !x.crea : x.crea === f.crea))
     && (!f.statut || (f.statut === 'Pas finies' ? x.statut !== 'Fait' : x[c.statut] === f.statut))
-    && mots.every(m => sansAccent(c.champs.map(k => x[k[0]]).join(' ')).includes(m)));
+    && mots.every(m => sansAccent(c.champs.map(k => k[2] === 'crea' ? nomCrea(x[k[0]]) : x[k[0]]).join(' ')).includes(m)));
   if (o === 'rendezvous') l = l.slice().sort((a, b) => {
     const fini = r => ['Fait', 'Annulé'].includes(r.statut) ? 1 : 0;
     return fini(a) - fini(b) || (a.date || '9999').localeCompare(b.date || '9999') || (a.heure || '').localeCompare(b.heure || '');
@@ -695,12 +714,13 @@ function deplacerRendezvous(x, champs) {
 }
 
 /* ---------- Fiche : ajouter, modifier ---------- */
-function ouvrir(o, x) {
+function ouvrir(o, x, defaut) {
   const c = ONGLETS[o], neuf = !x;
-  x = x || { statut: o === 'bibliotheque' ? undefined : STATUTS[o][0], qui: c.champs.some(k => k[0] === 'qui') ? monNom() : undefined };
+  x = x || Object.assign({ statut: o === 'bibliotheque' ? undefined : STATUTS[o][0], qui: c.champs.some(k => k[0] === 'qui') ? monNom() : undefined }, defaut);
   const champ = ([k, nom, t]) => {
     const v = x[k] || '';
     if (k === 'qui') return cochesQui(nom, v);
+    if (t === 'crea') return `<label>${nom}${choixCrea(v)}</label>`;
     if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : k === 'remarque' ? 6 : 3}"${k === 'nom' ? ' required' : k === 'remarque' ? ' class="grand" placeholder="Ce qui a été fait, la réponse obtenue, un lien…"' : ''}>${ech(v)}</textarea></label>`;
     if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
     if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
@@ -972,7 +992,8 @@ function ouvrirTri(r) {
       <label>Ranger dans<select name="genre">${Object.entries(GENRES).map(([k, n]) => `<option value="${k}"${k === t.genre ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="tri-detail"><label><span class="tri-nom"></span><textarea name="nom" rows="2">${ech(t.nom)}</textarea></label>
         ${cochesQui('Qui', t.qui)}
-        <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label></div></fieldset>`;
+        <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label>
+        <label class="tri-crea">Étape de la création${choixCrea('')}</label></div></fieldset>`;
   fiche.innerHTML = `<form method="dialog" id="fTri">
     <div class="fiche-tete"><h2>Fiches proposées</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps"><p>Vérifiez, corrigez, puis ajoutez. Rien n’est créé avant.</p>${props.map(bloc).join('')}</div>
@@ -985,6 +1006,7 @@ function ouvrirTri(r) {
       b.classList.toggle('tri-non', !g); b.querySelector('.tri-detail').hidden = !g;
       b.querySelector('.tri-nom').textContent = g === 'rendezvous' ? 'Avec qui' : g === 'bibliotheque' ? 'Nom' : g === 'questions' ? 'Question' : 'Démarche';
       b.querySelector('.tri-date').hidden = !['demarches', 'rendezvous'].includes(g); b.querySelector('.qui-choix').hidden = g === 'bibliotheque';
+      b.querySelector('.tri-crea').hidden = !['demarches', 'questions'].includes(g);
     });
     $('#creer').textContent = n ? 'Ajouter ' + pluriel(n, 'fiche', 'fiches') : 'Aucune fiche à ajouter'; $('#creer').disabled = !n;
   };
@@ -994,11 +1016,11 @@ function ouvrirTri(r) {
     ev.preventDefault();
     const maintenant = Date.now(), vu = `Vu en réunion le ${r.date.split('-').reverse().join('/')}.`, lot = [], crees = [];
     blocs.forEach((b, i) => {
-      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = quiCoches(b), date = val(b, 'date').value, t = props[i];
+      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = quiCoches(b), date = val(b, 'date').value, crea = val(b, 'crea').value, t = props[i];
       if (!o || !nom) return;
       const id = B.nouvelId(o), commun = Object.assign({ nom, ordre: maintenant + i }, signature());
-      const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, etape: '', remarque: (t.plus ? t.plus + '\n' : '') + vu }
-        : o === 'questions' ? { qui, statut: 'Ouverte', decision: '', echeance: '', theme: '', contexte: (t.texte !== nom ? t.texte + '\n' : '') + vu }
+      const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, crea, etape: '', remarque: (t.plus ? t.plus + '\n' : '') + vu }
+        : o === 'questions' ? { qui, statut: 'Ouverte', decision: '', echeance: '', crea, theme: '', contexte: (t.texte !== nom ? t.texte + '\n' : '') + vu }
         : o === 'rendezvous' ? { qui, statut: !date ? 'À prendre' : t.aConfirmer === false ? 'Confirmé' : 'À confirmer', date, heure: date ? t.heure || '' : '', objet: t.objet || t.texte, lieu: '', retenu: '', suite: '' }
         : { type: t.lien ? 'Site utile' : '', info: (t.texte === nom ? '' : t.texte + '\n') + vu, lien: t.lien || '', fiabilite: 'À vérifier', ajouteLe: aujourdhui() };
       lot.push({ coll: o, id, donnees: Object.assign(commun, donnees) }); crees.push({ o, id, texte: t.texte });

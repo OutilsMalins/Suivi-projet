@@ -316,3 +316,11 @@ a.couloir:hover .couloir-nom { text-decoration: underline; }
 .pas-nous .corps b { color: var(--encre-2); }
 table.statuts { margin: 4px 0 10px; }
 .source { margin-top: 24px; }
+/* Démarches et questions rangées dans une étape de la création */
+.etiquette-crea { padding: 1px 8px; border: 1px solid var(--trait); border-radius: 4px; font-size: 13px; color: var(--encre-2); }
+.lies { margin: 6px 0 18px; padding: 4px 14px 10px; border-radius: 8px; background: var(--feuille); border: 1px solid var(--trait); }
+.lies .sous-titre span { color: var(--encre-2); font-weight: 500; font-size: 15px; }
+.lies .actions { gap: 10px; margin-top: 12px; }
+.bouton-clair { min-height: 44px; padding: 9px 14px; border: 2px solid var(--action); border-radius: 6px; background: var(--feuille); color: var(--action); font-weight: 650; cursor: pointer; }
+.bouton-clair:hover { background: #e2f1ec; }
+@media (min-width: 700px) { .filtres.avec-crea { grid-template-columns: 2fr 1fr 1fr 1fr; } }

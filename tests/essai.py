@@ -59,6 +59,21 @@ with sync_playwright() as p:
     g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None
     g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_bm1'] == '' and cr['c_fo7'] == '')
     aller('accueil'); att('0 sur 78')
+    # Une question rangée dans une étape : ajoutée depuis l'étape, visible dans l'étape et filtrable dans Questions
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    g.click('#etape-bmc [data-ajoute=questions]'); g.wait_for_selector('#fFiche'); ok('nouvelle question : étape déjà choisie', g.input_value('#fFiche [name=crea]') == 'bmc')
+    g.fill('#fFiche [name=nom]', 'Qui fait les crêpes ?'); g.click('#fFiche .fiche-pied .plein'); att('Qui fait les crêpes ?', '#etape-bmc .lies')
+    qc = [v for v in docs('questions').values() if v['nom'] == 'Qui fait les crêpes ?']; ok('question enregistrée avec son étape, ouverte', len(qc) == 1 and qc[0]['crea'] == 'bmc' and qc[0]['statut'] == 'Ouverte')
+    aller('questions'); g.select_option('#fCrea', 'bmc'); g.wait_for_timeout(80); ok('filtre par étape : seule la question du BMC', g.locator('#lignes .ligne').count() == 1 and '1. Le BMC' in g.inner_text('#lignes'))
+    g.select_option('#fCrea', '-'); g.wait_for_timeout(80); ok('filtre « Pas encore classées » : les 23 autres', g.locator('#lignes .ligne').count() == 23); g.select_option('#fCrea', '')
+    aller('demarches'); g.click('[data-ouvre=dem010]'); g.select_option('#fFiche [name=crea]', 'statut'); g.click('#fFiche .fiche-pied .plein'); g.wait_for_timeout(80)
+    ok('démarche rangée dans « 4. Le statut juridique »', docs('demarches')['demarches/dem010']['crea'] == 'statut' and '4. Le statut juridique' in g.inner_text('#lignes'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-statut summary'); ok('la démarche apparaît dans son étape', g.locator('#etape-statut .lies [data-coche=dem010]').count() == 1)
+    st0 = docs('demarches')['demarches/dem010']['statut']
+    g.click('#etape-statut [data-coche=dem010]'); g.wait_for_timeout(80); ok('et se coche depuis l’étape', docs('demarches')['demarches/dem010']['statut'] == 'Fait')
+    for qid, v in docs('questions').items():
+        if v['nom'] == 'Qui fait les crêpes ?': g.evaluate(f"BASE.supprime('questions', '{qid.split('/')[1]}')")
+    g.evaluate("([s, m]) => BASE.modifie('demarches', 'dem010', {crea: '', statut: s, majPar: m.majPar, majLe: m.majLe})", [st0, docs('demarches')['demarches/dem010']]); g.wait_for_timeout(80); aller('accueil')
 
     # mode d'emploi pour installer l'appli
     ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))
