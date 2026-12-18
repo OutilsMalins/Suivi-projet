@@ -133,8 +133,8 @@ with sync_playwright() as p:
     g.click('#fFiche .fiche-pied .plein'); g.wait_for_timeout(80); ok('qui : personne de coché = à décider', docs('demarches')['demarches/dem010']['qui'] == '' and 'À décider' in g.inner_text('[data-ouvre=dem010]'))
     g.click('[data-coche=dem010]'); att('Marquée'); g.wait_for_timeout(50); ok('cocher = Fait', docs('demarches')['demarches/dem010']['statut'] == 'Fait')
     g.click('#avis button'); g.wait_for_timeout(80); ok('annuler remet le statut d’avant', docs('demarches')['demarches/dem010']['statut'] == 'En cours')
-    g.click('#ajouter'); g.fill('[name=nom]', 'Tâche test'); g.select_option('[name=etape]', '__autre'); g.fill('[name=etape__autre]', '5. Nouvelle étape'); g.fill('[name=pourLe]', '2020-01-01'); g.click('#fFiche .fiche-pied .plein'); att('5. Nouvelle étape')
-    ok('ajout avec une nouvelle étape, retard signalé', 'En retard' in g.inner_text('#lignes') and len(docs('demarches')) == 37)
+    g.click('#ajouter'); g.fill('[name=nom]', 'Tâche test'); g.check('#fFiche input[name=crea][value=financement]', force=True); g.fill('[name=pourLe]', '2020-01-01'); g.click('#fFiche .fiche-pied .plein'); att('5. Le financement', '#lignes')
+    ok('ajout rangé dans son étape, retard signalé', 'En retard' in g.inner_text('#lignes') and len(docs('demarches')) == 37 and g.locator('#lignes .groupe', has_text='5. Le financement').locator('.ligne', has_text='Tâche test').count() == 1)
     g.fill('#cherche', 'tache TEST'); ok('recherche sans accents ni majuscules', g.locator('#lignes .ligne').count() == 1)
     g.click('#lignes [data-ouvre]'); g.click('#supprimer'); g.wait_for_timeout(80); ok('suppression', len(docs('demarches')) == 36); g.click('#avis button'); g.wait_for_timeout(80); ok('suppression annulée', len(docs('demarches')) == 37)
     for o, x in (('rendezvous', 'Banque'), ('questions', 'Quel nom ?'), ('bibliotheque', 'Site CCI'), ('brouillons', 'Appli')):
@@ -191,6 +191,15 @@ with sync_playwright() as p:
     ok('BMC trop long pour une page : exporté en liste, rien de coupé', pdf()[0] and not pdf()[2])
     g.set_viewport_size({'width': 1200, 'height': 800}); g.wait_for_timeout(50); ok('BMC sur ordinateur : disposition de la CCI, sans déborder', g.evaluate('document.documentElement.scrollWidth') <= 1200 and g.locator('.b8').bounding_box()['x'] < g.locator('.b2').bounding_box()['x'] < g.locator('.b1').bounding_box()['x'] and abs(g.locator('.b8').bounding_box()['width'] - g.locator('.b1').bounding_box()['width']) < 2); g.set_viewport_size({'width': 390, 'height': 844})
     aller('brouillons'); ok('carte du BMC à jour', '2 blocs remplis sur 9' in g.inner_text('#cartesOutils'))
+    # Les idées du BMC sous les cases du guide : retenues si quelqu'un est d'accord et personne pas d'accord
+    aller('bmc'); g.wait_for_selector('.cases-bmc'); g.locator('[data-bloc=b1] li', has_text='PME de bureaux').locator('[data-v=oui]').click(); g.wait_for_timeout(80)
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    t = g.inner_text('#etape-bmc li:has([data-rep=bm1]) .depuis-outil'); ok('case 1 : idée retenue et idée en discussion du BMC', t.index('Retenu') < t.index('PME de bureaux') < t.index('En discussion') < t.index('<i>Ateliers</i>') and 'pas encore d’avis' in t)
+    ok('case 2 : rien encore dans le BMC', 'Rien encore dans notre BMC' in g.inner_text('#etape-bmc li:has([data-rep=bm2])'))
+    g.click('[data-reprendre=bm1]'); att('1 idée ajoutée'); ok('idée retenue ajoutée à la réponse, sans effacer', docs('reglages')['reglages/creation']['r_bm1'] == 'Les familles du quartier.\nEt les écoles.\n- PME de bureaux')
+    g.click('[data-reprendre=bm1]'); att('déjà dans la réponse'); ok('pas de doublon', docs('reglages')['reglages/creation']['r_bm1'].count('PME de bureaux') == 1)
+    aller('questions'); ok('questions rangées par étape de la création', 'Général (sans étape)' in g.inner_text('#lignes') and 'Thème' not in g.inner_text('#lignes'))
+    aller('brouillons'); att('Nos outils')
 
     # tableaux d'idées : SONCASE, puis un tableau créé par un éditeur
     relance = "localStorage.faux=JSON.stringify(e);FAUX.relance()"

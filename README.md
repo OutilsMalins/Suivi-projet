@@ -41,6 +41,10 @@ Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celu
 
 L'accueil montre les 9 étapes de la création d'entreprise (de « Avant » à « Après la création », 78 cases). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
 
+Les listes Démarches et Questions sont rangées par étape de la création (une ligne dans deux étapes apparaît dans les deux ; sans étape : « Général »). Les anciens champs `etape` (démarches) et `theme` (questions) restent dans les données mais ne sont plus affichés.
+
+Sous les cases 1 à 9 du BMC, l'étape montre les idées de l'outil BMC (bloc b1 à b9), et sous « stratégie commerciale » (`em7`) celles du SONCASE (`SOURCES`). Une idée est « retenue » si au moins une personne est d'accord et personne n'est pas d'accord ; « Mettre les idées retenues dans notre réponse » les ajoute sans doublon. Dans le PDF, une case sans réponse écrite montre ses idées retenues.
+
 Sous chaque case, « Notre réponse » (`r_<id>`, et `w_<id>` : qui l'a écrite) s'enregistre 1,5 s après la dernière touche et quand on quitte la case ; la page n'est pas redessinée pendant qu'on écrit. « Exporter en PDF » (une étape ou tout) imprime les réponses, les décisions, les démarches et les questions ouvertes, sans les cases « Pas pour nous ».
 
 Ranger d'un coup : dans Équipe, « Importer » accepte aussi un fichier `{"appli": "suivi-projet", "rangement": [{"coll": "demarches", "id": "…", "crea": "bmc marche"}]}` (`coll` : demarches, questions, bibliotheque, brouillons, fichiers avec `reunion` en plus, ou outils). Seuls `crea` (et `reunion`) des éléments qui existent changent ; une étape inconnue est refusée. Ce fichier contient des identifiants réels : il ne va jamais dans le dépôt.

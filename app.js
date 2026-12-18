@@ -19,11 +19,11 @@ const TEINTE = {
 // t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »), crea (une ou plusieurs étapes de la création, clés séparées par une espace, voir CREATION)
 const ONGLETS = {
   demarches: {
-    nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'etape', statut: 'statut',
+    nom: 'Démarches', ajout: 'Ajouter une démarche', un: 'Démarche', groupe: 'crea', statut: 'statut',
     aide: 'Quand une tâche est finie, cochez-la et notez le résultat dans « Résultat ou lien ».',
     champs: [
       ['nom', 'Démarche', 'long'], ['qui', 'Qui', 'choix'], ['statut', 'Statut', 'statut'],
-      ['pourLe', 'Pour le', 'date'], ['crea', 'Étapes de la création', 'crea'], ['etape', 'Étape', 'choix'], ['remarque', 'Résultat ou lien', 'long']]
+      ['pourLe', 'Pour le', 'date'], ['crea', 'Étapes de la création', 'crea'], ['remarque', 'Résultat ou lien', 'long']]
   },
   rendezvous: {
     nom: 'Rendez-vous', ajout: 'Ajouter un rendez-vous', un: 'Rendez-vous', statut: 'statut',
@@ -34,11 +34,11 @@ const ONGLETS = {
       ['lieu', 'Lieu ou lien', 'texte'], ['retenu', 'Ce qu’on a retenu', 'long'], ['suite', 'Suite à donner', 'long']]
   },
   questions: {
-    nom: 'Questions', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
+    nom: 'Questions', ajout: 'Ajouter une question', un: 'Question', groupe: 'crea', statut: 'statut',
     aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
     champs: [
       ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
-      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['crea', 'Étapes de la création', 'crea'], ['theme', 'Thème', 'choix'],
+      ['qui', 'Qui prépare', 'choix'], ['echeance', 'À trancher', 'choix'], ['crea', 'Étapes de la création', 'crea'],
       ['contexte', 'Ce qu’on sait déjà', 'long']]
   },
   bibliotheque: {
@@ -421,6 +421,15 @@ const cochesCrea = (titre, v) => { const d = creaDe(v); return `<fieldset class=
   <p class="petit">Une ou plusieurs étapes. Rien de coché : général.</p></fieldset>`; };
 const creaCoches = r => [...r.querySelectorAll('input[name=crea]:checked')].map(i => i.value).join(' ');
 const etiquetteCrea = v => creaDe(v).map(k => `<span class="etiquette-crea">${ech(courtDe(k))}</span>`).join('');
+// Les cases du guide qui ont leur outil : les 9 cases du BMC, et la stratégie commerciale avec les arguments de vente.
+// Une idée est « retenue » quand au moins une personne est d'accord et personne n'est pas d'accord.
+const SOURCES = Object.assign(Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => ['bm' + i, ['bmc', 'b' + i]])), { em7: ['soncase'] });
+const retenue = x => voix(x, 'oui') > 0 && !voix(x, 'non');
+function ideesOutil(id) {
+  const s = SOURCES[id]; if (!s || !outilsPresents().some(t => t.id === s[0])) return null;
+  const l = idees(s[0], s[1]);
+  return { t: s[0], nom: s[0] === 'bmc' ? 'notre BMC' : 'nos arguments de vente (SONCASE)', retenues: l.filter(retenue), autres: l.filter(x => !retenue(x)) };
+}
 // Les étapes des outils de l'onglet Outils, rangées dans reglages/outils (e_<outil>). Sans choix de l'équipe : celles-ci.
 const ETAPES_OUTILS = { bmc: 'bmc', soncase: 'marche', site: 'marche', creneaux: '' };
 const creaOutil = o => { const v = objet('outils')['e_' + o]; return v === undefined ? ETAPES_OUTILS[o] || '' : v; };
@@ -468,6 +477,7 @@ function pageCreation() {
       ${non ? '' : `<button class="coche" data-case="${id}" aria-pressed="${fait}" aria-label="${fait ? 'Décocher' : 'Cocher'} : ${ech(texte)}"></button>`}
       <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
         ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span>
+        ${non ? '' : depuisOutil(id)}
         ${non ? '' : `<label class="reponse">Notre réponse<textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez trouvé ou décidé">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
   };
   // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
@@ -488,6 +498,15 @@ function pageCreation() {
       ${partie('Outils', outils.length + idees.length, `${outils.length ? `<p class="actions">${outils.map(t => `<a class="lien" href="#${ech(t.id)}">${ech(t.nom)}</a>`).join('')}</p>` : ''}${idees.length ? `<ul class="lignes" data-coll="brouillons">${idees.map(x => ligne('brouillons', x)).join('')}</ul>` : ''}`)}
       ${partie('Fichiers', fich.length, `<p class="actions">${fich.map(f => `<button class="lien" data-prendre="${ech(f.id)}">${ech(f.nom)}</button>`).join('')}</p>`)}
       <p class="actions"><button class="bouton-clair" data-ajoute="questions" data-k="${e.k}">Ajouter une question</button><button class="bouton-clair" data-ajoute="demarches" data-k="${e.k}">Ajouter une démarche</button><button class="bouton-clair" data-ajoute="bibliotheque" data-k="${e.k}">Ajouter une info ou un lien</button></p></div>`;
+  };
+  const depuisOutil = id => {
+    const r = ideesOutil(id); if (!r) return '';
+    const lien = `<a href="#${r.t}">${r.nom}</a>`;
+    if (!r.retenues.length && !r.autres.length) return `<p class="petit depuis-outil">Rien encore dans ${lien} pour cette case.</p>`;
+    return `<div class="depuis-outil"><p class="petit">Dans ${lien} :</p>
+      ${r.retenues.length ? `<p class="depuis-titre">Retenu (d’accord, sans désaccord)</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul>` : ''}
+      ${r.autres.length ? `<p class="depuis-titre">En discussion</p><ul>${r.autres.map(x => `<li>${ech(x.nom)} <span class="petit">(${bilanVoix(x) || 'pas encore d’avis'})</span></li>`).join('')}</ul>` : ''}
+      ${r.retenues.length ? `<button class="lien petit" data-reprendre="${id}">Mettre les idées retenues dans notre réponse</button>` : ''}</div>`;
   };
   p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
     <div class="titre"><h2>Les étapes de la création</h2></div>
@@ -519,6 +538,13 @@ function pageCreation() {
     t.onchange = () => { clearTimeout(minuterie); sauve(t); };
     t.onblur = () => { if (etat.creaEnAttente) { etat.creaEnAttente = false; setTimeout(() => { if (etat.onglet === 'creation' && !(document.activeElement && document.activeElement.matches('[data-rep]'))) pageCreation(); }, 0); } };
   });
+  // Les idées retenues dans l'outil s'ajoutent à la réponse, une par ligne, sans répéter celles qui y sont déjà.
+  p.querySelectorAll('[data-reprendre]').forEach(b => { b.onclick = () => {
+    const id = b.dataset.reprendre, avant = (objet('creation')['r_' + id] || '').trim();
+    const neuves = ideesOutil(id).retenues.map(x => x.nom.trim()).filter(n => !avant.includes(n));
+    if (!neuves.length) return dire('Les idées retenues sont déjà dans la réponse.');
+    enregistre(garde('creation', { ['r_' + id]: (avant ? avant + '\n' : '') + neuves.map(n => '- ' + n).join('\n'), ['w_' + id]: monNom() }, 'creation'), pluriel(neuves.length, 'idée ajoutée à la réponse.', 'idées ajoutées à la réponse.'));
+  }; });
   $('#pdfTout').onclick = () => imprimerCreation(CREATION);
   p.querySelectorAll('[data-pdf]').forEach(b => { b.onclick = () => imprimerCreation(CREATION.filter(e => e.k === b.dataset.pdf)); });
   p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
@@ -685,7 +711,11 @@ function lignes(o) {
     if ($('#raz')) $('#raz').onclick = () => { etat.filtres[o] = {}; pageListe(o); };
     return;
   }
-  if (c.groupe) {
+  if (c.groupe === 'crea') {
+    // Rangé par étape de la création, dans l'ordre du guide. Une ligne dans deux étapes apparaît dans les deux.
+    z.innerHTML = CREATION.map(e => [e.court, l.filter(x => creaDe(x.crea).includes(e.k))]).concat([['Général (sans étape)', l.filter(x => !creaDe(x.crea).length)]])
+      .map(([g, m]) => m.length ? `<section class="groupe"><h3>${ech(g)} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x)).join('')}</ul></section>` : '').join('');
+  } else if (c.groupe) {
     const noms = options(o, c.groupe).concat(['']);
     z.innerHTML = noms.map(g => {
       const m = l.filter(x => (x[c.groupe] || '') === g);
@@ -709,7 +739,8 @@ function brancherLignes(z, o) {
 /* ---------- Un rendez-vous change de date : ce qui est prévu ce jour-là suit ---------- */
 // Champs où la date peut être écrite en toutes lettres (« Le 3 mars »). « Infos et liens », les décisions
 // et « Ce qu'on sait déjà » n'y sont pas : ce sont des faits datés, ils ne doivent pas bouger.
-const SUIVENT = { demarches: ['nom', 'etape', 'remarque'], questions: ['nom', 'echeance'], brouillons: ['manque'] };
+// L'ancien champ « etape » des démarches n'est plus affiché : il ne suit plus les dates.
+const SUIVENT = { demarches: ['nom', 'remarque'], questions: ['nom', 'echeance'], brouillons: ['manque'] };
 const enLettres = iso => {
   const [a, m, j] = iso.split('-').map(Number), d = new Date(a, m - 1, j);
   return { a, j, mois: d.toLocaleDateString('fr-FR', { month: 'long' }), semaine: d.toLocaleDateString('fr-FR', { weekday: 'long' }) };
@@ -737,7 +768,7 @@ function lignesLiees(avant, apres) {
     note(coll, x, champs);
   }));
   const r = reglages(), listes = {};
-  ['etapes', 'echeances'].forEach(k => {
+  ['echeances'].forEach(k => {
     const n = (r[k] || []).map(t => remplaceDate(t, avant, apres));
     if (n.some((t, i) => t !== r[k][i])) listes[k] = n;
   });
@@ -1128,7 +1159,7 @@ function imprimerCreation(etapes) {
     const blocs = parts.map(g => {
       const l = g.l.filter(([id]) => o['c_' + id] !== 'non');
       return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
-        ${o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : '<p class="i-vide">Pas encore de réponse.</p>'}</div>`).join('') : '';
+        ${o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
     }).join('');
     const ici = x => creaDe(x.crea).includes(e.k), dem = D('demarches').filter(ici), qs = D('questions').filter(ici);
     const infos = D('bibliotheque').filter(ici), fich = D('fichiers').filter(f => !f.corbeille && ici(f));

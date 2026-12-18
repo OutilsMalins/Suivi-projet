@@ -344,3 +344,7 @@ a.etiquette-crea { color: var(--encre-2); text-decoration: none; }
 a.etiquette-crea:hover { text-decoration: underline; }
 .etapes-reunion, .ligne > .infos { margin-top: 8px; }
 .crea-choix .puce { font-size: 15px; }
+/* Les idées de l'outil (BMC, SONCASE) sous la case du guide */
+.depuis-outil { margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--balise); background: var(--feuille); font-size: 15px; }
+.depuis-outil ul { margin: 2px 0 6px; padding-left: 18px; list-style: disc; }
+.depuis-titre { margin-top: 4px; font-size: 14px; font-weight: 650; color: var(--encre); }
