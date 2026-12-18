@@ -34,7 +34,7 @@ const ONGLETS = {
       ['lieu', 'Lieu ou lien', 'texte'], ['retenu', 'Ce qu’on a retenu', 'long'], ['suite', 'Suite à donner', 'long']]
   },
   questions: {
-    nom: 'Questions', titre: 'Questions à trancher', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
+    nom: 'Questions', ajout: 'Ajouter une question', un: 'Question', groupe: 'theme', statut: 'statut',
     aide: 'Une question est réglée ? Écrivez la décision, puis passez le statut à « Tranchée ».',
     champs: [
       ['nom', 'Question', 'long'], ['decision', 'Décision', 'long'], ['statut', 'Statut', 'statut'],
@@ -127,6 +127,22 @@ const reglages = () => D('reglages').find(r => r.id === 'app') || {};
 const monNom = () => (etat.moi && etat.moi.nom) || etat.qui.mail;
 const signature = () => ({ majPar: monNom(), majLe: Date.now() });
 const prenoms = () => D('membres').map(m => m.nom).filter(Boolean);
+// « Qui » : un, deux ou trois prénoms cochés, gardés sous la forme « Alix et Basile » ou « Alix, Basile et Carole ».
+// Rien de coché : à décider. Les anciennes valeurs « Tous » et « À décider » restent comprises.
+function nomsDans(v) {
+  v = String(v || '').trim();
+  if (!v || v === 'À décider') return [];
+  if (v === 'Tous') return prenoms();
+  return v.split(/\s*,\s*|\s+et\s+/).filter(Boolean);
+}
+const joindre = l => l.length < 2 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1];
+const concerne = (x, p) => p === 'À décider' ? !nomsDans(x.qui).length : nomsDans(x.qui).includes(p);
+function cochesQui(titre, v) {
+  const dans = nomsDans(v), l = [...new Set(prenoms().concat(dans))];
+  return `<fieldset class="qui-choix"><legend>${titre}</legend><div class="puces">${l.map(p => `<label class="puce"><input type="checkbox" name="qui" value="${ech(p)}"${dans.includes(p) ? ' checked' : ''}><span>${ech(p)}</span></label>`).join('')}</div>
+    <p class="petit">Cochez une, deux ou trois personnes. Personne de coché : à décider.</p></fieldset>`;
+}
+const quiCoches = r => joindre([...r.querySelectorAll('input[name=qui]:checked')].map(i => i.value));
 
 function options(coll, champ) {
   let base = [];
@@ -250,35 +266,31 @@ const ICONES = {
   brouillons: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.4 10.9c.8.6 1.4 1.5 1.4 2.5v.6h4v-.6c0-1 .6-1.9 1.4-2.5A6 6 0 0 0 12 3z"/>',
   fichiers: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.2h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8"/>',
-  plus: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   ajouter: '<path d="M12 5v14M5 12h14"/>'
 };
 const icone = n => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>`;
 // Le logo : le sol de gymnase de l'icône de l'appli.
 const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0e4f45"/><path d="M0 8.5h32M0 16h32M0 23.5h32" stroke="#fff" stroke-width="1.6"/><circle cx="21" cy="12.2" r="2.6" fill="#ffc933"/><circle cx="9.5" cy="19.8" r="2.6" fill="#ffc933"/></svg>';
-// Sur téléphone, la barre du bas montre les onglets de tous les jours ; les autres sont sous « Plus ».
-const PRINCIPAUX = ['accueil', 'demarches', 'rendezvous', 'questions'];
+// Chaque onglet a sa couleur : on la retrouve sur sa tuile de l'accueil et en tête de sa page.
+const TEINTES = { accueil: 'sol', reunions: 'violet', demarches: 'vert', rendezvous: 'bleu-f', questions: 'orange-f', bibliotheque: 'canard', brouillons: 'jaune-f', fichiers: 'ardoise', equipe: 'rose' };
 function cadre() {
-  const lien = o => `<a href="#${o}" data-o="${o}">${icone(o)}<span>${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</span></a>`;
+  const lien = o => `<a href="#${o}" data-o="${o}" class="t-${TEINTES[o]}">${icone(o)}<span>${ONGLETS[o] ? ONGLETS[o].nom : o === 'equipe' ? 'Équipe' : NOMS[o]}</span></a>`;
   racine.innerHTML = `
     ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
     <header>
-      <div class="tete">${LOGO}<h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
-      <nav aria-label="Onglets">
-        <div class="nav-principal">${PRINCIPAUX.map(lien).join('')}<button type="button" id="plus" aria-expanded="false" aria-controls="navPlus">${icone('plus')}<span>Plus</span></button></div>
-        <div class="nav-plus" id="navPlus">${ORDRE.filter(o => !PRINCIPAUX.includes(o)).concat('equipe').map(lien).join('')}</div>
-      </nav>
+      <div class="tete"><a href="#accueil" id="retour"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Accueil</a>
+        <a href="#accueil" class="marque">${LOGO}<h1>Suivi du projet</h1></a><button id="compte" aria-label="Équipe et compte"></button></div>
+      <nav aria-label="Onglets">${ORDRE.concat('equipe').map(lien).join('')}</nav>
     </header>
     <p id="horsligne" hidden>Pas de connexion internet. Vous voyez les dernières données reçues.</p>
     <main id="page"></main>`;
   $('#compte').onclick = () => { location.hash = 'equipe'; };
-  const nav = $('nav'), plus = $('#plus');
-  const ouvrirPlus = oui => { nav.classList.toggle('ouvert', oui); plus.setAttribute('aria-expanded', oui); };
-  plus.onclick = ev => { ev.stopPropagation(); ouvrirPlus(!nav.classList.contains('ouvert')); };
-  nav.querySelectorAll('a').forEach(a => { a.addEventListener('click', () => ouvrirPlus(false)); });
-  document.addEventListener('click', ev => { if (!nav.contains(ev.target)) ouvrirPlus(false); });
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape') ouvrirPlus(false); });
   reseau(); page();
+}
+// L'icône de l'onglet devant le titre de la page.
+function decorer() {
+  const h = $('#page .titre h2'), o = document.body.dataset.onglet;
+  if (h && !h.querySelector('.ico') && ICONES[o]) h.insertAdjacentHTML('afterbegin', icone(o));
 }
 const reseau = () => { const h = $('#horsligne'); if (h) h.hidden = navigator.onLine; };
 addEventListener('online', reseau); addEventListener('offline', reseau);
@@ -292,7 +304,8 @@ function page() {
   const o = etat.onglet;
   const actif = horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o;
   document.querySelectorAll('nav a').forEach(a => { if (a.dataset.o === actif) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('#plus').classList.toggle('ici', !PRINCIPAUX.includes(actif));
+  document.body.dataset.onglet = actif;
+  document.body.className = document.body.className.replace(/\bt-\S+/g, '').trim() + ' t-' + TEINTES[actif];
   $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
   else if (o === 'fichiers') pageFichiers();
@@ -302,6 +315,7 @@ function page() {
   else if (o === 'creneaux') pageCreneaux();
   else if (['bmc', 'soncase'].includes(o) || /^tableau-/.test(o)) pageTableau(o);
   else pageListe(o);
+  decorer();
 }
 // Des données viennent d'arriver : on ne redessine que ce qui en dépend.
 function actualiser(c) {
@@ -314,6 +328,7 @@ function actualiser(c) {
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
+  decorer();
 }
 
 /* ---------- Accueil ---------- */
@@ -329,13 +344,23 @@ function pageAccueil() {
   const bro = D('brouillons').filter(b => ['Idée', 'Brouillon', 'À tester'].includes(b.statut)).length;
   const etapes = options('demarches', 'etape');
   const vide = !dem.length && !D('questions').length && !D('bibliotheque').length;
-  const miennes = dem.filter(d => d.statut !== 'Fait' && d.qui === monNom())
+  const miennes = dem.filter(d => d.statut !== 'Fait' && concerne(d, monNom()))
     .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
-  const gens = options('demarches', 'qui').filter(q => dem.some(d => d.qui === q) || prenoms().includes(q));
+  const gens = [...new Set(prenoms().concat(...dem.map(d => nomsDans(d.qui))))].concat(dem.some(d => d.statut !== 'Fait' && concerne(d, 'À décider')) ? ['À décider'] : []);
 
   const jour = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   p.innerHTML = `
     <section class="bonjour"><p>${ech(jour)}</p><h2>Bonjour${monNom() ? ' ' + ech(monNom()) : ''}</h2></section>
+    <section class="tuiles" aria-label="Les onglets">
+      ${tuile('demarches', pluriel(dem.length - faites, 'démarche à faire', 'démarches à faire'), retards ? `dont <b>${retards} en retard</b>` : 'aucune en retard')}
+      <a href="#rendezvous" class="tuile t-bleu-f">${icone('rendezvous')}<i>Rendez-vous</i><div><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></div></a>
+      <a href="#questions" class="tuile t-orange-f">${icone('questions')}<i>Questions</i><div><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></div></a>
+      ${tuile('reunions', reunions().length ? pluriel(reunions().length, 'réunion', 'réunions') : 'Aucune réunion', 'compte rendu en 4 parties')}
+      ${tuile('bibliotheque', pluriel(D('bibliotheque').length, 'info ou lien', 'infos et liens'), 'chiffres, règles et sites utiles')}
+      ${tuile('brouillons', pluriel(bro, 'outil', 'outils') + ' en brouillon', 'à préparer ou à tester')}
+      ${tuile('fichiers', D('fichiers').some(f => !f.corbeille) ? pluriel(D('fichiers').filter(f => !f.corbeille).length, 'fichier', 'fichiers') : 'Aucun fichier', 'partagés avec l’équipe')}
+      ${tuile('equipe', pluriel(D('membres').length, 'personne', 'personnes'), ech(joindre(prenoms())))}
+    </section>
     ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
     ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
       <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
@@ -350,18 +375,13 @@ function pageAccueil() {
         return `<div class="couloir" style="--fait:${f / l.length}"><span class="couloir-nom">${ech(e)}</span><span class="couloir-nb">${f} sur ${l.length}</span><i></i></div>`;
       }).join('')}
     </section>
-    <section class="reperes">
-      <a href="#rendezvous">${icone('rendezvous')}<div><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></div></a>
-      <a href="#questions">${icone('questions')}<div><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></div></a>
-      <a href="#brouillons">${icone('brouillons')}<div><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></div></a>
-    </section>
     ${blocChangements()}
     <section><h2>Mes démarches</h2>
       ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
         : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
     <section><h2>Par personne</h2>
       <table><thead><tr><th>Qui</th><th>Pas finies</th><th>En cours</th><th>En retard</th></tr></thead><tbody>
-      ${gens.map(q => { const l = dem.filter(d => d.qui === q && d.statut !== 'Fait'), r = l.filter(enRetard).length;
+      ${gens.map(q => { const l = dem.filter(d => concerne(d, q) && d.statut !== 'Fait'), r = l.filter(enRetard).length;
         return `<tr><th><button class="lien" data-qui="${ech(q)}">${ech(q)}</button></th><td>${l.length}</td><td>${l.filter(d => d.statut === 'En cours').length}</td><td${r ? ' class="alerte"' : ''}>${r}</td></tr>`; }).join('')}
       </tbody></table></section>`}`;
   const fn = $('#fNom'); if (fn) fn.onsubmit = ev => { ev.preventDefault(); enregistre(B.modifie('membres', etat.qui.mail, { nom: fn.nom.value.trim() }), 'Prénom enregistré.'); };
@@ -403,6 +423,7 @@ function changements() {
   });
   return groupes;
 }
+const tuile = (o, b, s) => `<a href="#${o}" class="tuile t-${TEINTES[o]}">${icone(o)}<i>${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</i><div><b>${ech(b)}</b><span>${s}</span></div></a>`;
 function blocChangements() {
   const l = changements(), max = 8;
   const titre = c => c.noms.length === 1 ? c.nom : (c.noms.length <= 3 ? c.noms.slice(0, -1).join(', ') + ' et ' + c.noms[c.noms.length - 1] : c.noms.slice(0, 2).join(', ') + ` et ${c.noms.length - 2} autres`);
@@ -437,7 +458,7 @@ function filtresListe(o) {
   const aQui = c.champs.some(x => x[0] === 'qui');
   q.hidden = !aQui;
   const opt = (l, v, tout) => `<option value="">${tout}</option>` + l.map(x => `<option${x === v ? ' selected' : ''}>${ech(x)}</option>`).join('');
-  if (aQui) q.innerHTML = opt(options(o, 'qui'), f.qui, 'Tout le monde');
+  if (aQui) q.innerHTML = opt([...new Set(prenoms().concat(...D(o).map(x => nomsDans(x.qui))))].concat('À décider'), f.qui, 'Tout le monde');
   const st = listeStatuts(o, c.statut);
   s.innerHTML = opt(o === 'demarches' ? ['Pas finies'].concat(st) : st, f.statut, o === 'bibliotheque' ? 'Toute fiabilité' : 'Tous les statuts');
 }
@@ -468,7 +489,7 @@ function lignes(o) {
   if (!z) return;
   if (!etat.charge[o]) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   const mots = sansAccent(f.texte).split(/\s+/).filter(Boolean);
-  let l = D(o).filter(x => (!f.qui || x.qui === f.qui)
+  let l = D(o).filter(x => (!f.qui || concerne(x, f.qui))
     && (!f.statut || (f.statut === 'Pas finies' ? x.statut !== 'Fait' : x[c.statut] === f.statut))
     && mots.every(m => sansAccent(c.champs.map(k => x[k[0]]).join(' ')).includes(m)));
   if (o === 'rendezvous') l = l.slice().sort((a, b) => {
@@ -562,6 +583,7 @@ function ouvrir(o, x) {
   x = x || { statut: o === 'bibliotheque' ? undefined : STATUTS[o][0], qui: c.champs.some(k => k[0] === 'qui') ? monNom() : undefined };
   const champ = ([k, nom, t]) => {
     const v = x[k] || '';
+    if (k === 'qui') return cochesQui(nom, v);
     if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : 3}"${k === 'nom' ? ' required' : ''}>${ech(v)}</textarea></label>`;
     if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
     if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
@@ -581,6 +603,7 @@ function ouvrir(o, x) {
     s.onchange = () => { const a = f.elements[s.name + '__autre']; if (a) { a.parentNode.hidden = s.value !== '__autre'; if (s.value === '__autre') a.focus(); } };
   });
   const lire = () => Object.fromEntries(c.champs.map(([k]) => {
+    if (k === 'qui') return [k, quiCoches(f)];
     let v = f.elements[k].value;
     if (v === '__autre') v = f.elements[k + '__autre'].value;
     return [k, v.trim()];
@@ -621,7 +644,7 @@ function ouvrir(o, x) {
 /* ---------- Réunions : le résumé, puis les fiches proposées à partir du résumé ---------- */
 // Une réunion est rangée dans « reglages » (id « reunion-… ») : les règles Firebase déjà publiées couvrent cet endroit.
 const reunions = () => D('reglages').filter(r => r.genre === 'reunion').sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.ordre || 0) - (a.ordre || 0));
-const GENRES = { demarches: 'Démarche', questions: 'Question à trancher', rendezvous: 'Rendez-vous', bibliotheque: 'Info ou lien', '': 'Ne pas créer de fiche' };
+const GENRES = { demarches: 'Démarche', questions: 'Question', rendezvous: 'Rendez-vous', bibliotheque: 'Info ou lien', '': 'Ne pas créer de fiche' };
 const VERBES = ('acheter aller ameliorer analyser appeler apporter attendre avancer calculer chercher chiffrer choisir comparer completer comprendre confirmer constituer construire contacter continuer convenir corriger creer decider definir demander demarcher deposer determiner developper discuter donner echanger ecrire elaborer envoyer essayer estimer etablir etudier evaluer expliquer faire finaliser finir fixer identifier imprimer informer inscrire installer interroger inviter lancer lire lister mettre modifier montrer negocier noter obtenir organiser ouvrir parler partager payer planifier poser preciser prendre preparer presenter prevenir prevoir programmer proposer publier rappeler rassembler recevoir rechercher recontacter recuperer rediger reflechir regarder regler relancer relire remplir rencontrer renseigner repondre reprendre reserver reunir revenir revoir se signer simplifier solliciter soumettre suivre tester transmettre travailler trier trouver utiliser valider verifier visiter voir').split(' ');
 const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
 const SEMAINE = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -827,25 +850,24 @@ function ouvrirTri(r) {
     return t;
   });
   if (!props.length) return dire(r.crees && r.crees.length ? 'Tout ce compte rendu a déjà ses fiches.' : 'Rien à proposer : remplissez « Qui fait quoi », les questions ou le prochain rendez-vous.');
-  const gens = [...new Set(gensConnus().concat(['Tous', 'À décider'], props.map(t => t.qui)))];
   const bloc = (t, i) => `<fieldset class="tri${t.genre ? '' : ' tri-non'}" data-i="${i}">
       <p class="tri-texte">${ech(t.texte)}</p>${t.existe ? '<p class="petit">Une fiche avec ce nom existe déjà.</p>' : ''}
       <label>Ranger dans<select name="genre">${Object.entries(GENRES).map(([k, n]) => `<option value="${k}"${k === t.genre ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <div class="tri-detail"><label><span class="tri-nom"></span><textarea name="nom" rows="2">${ech(t.nom)}</textarea></label>
-        <div class="tri-deux"><label>Qui<select name="qui">${gens.map(g => `<option${g === t.qui ? ' selected' : ''}>${ech(g)}</option>`).join('')}</select></label>
-        <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label></div></div></fieldset>`;
+        ${cochesQui('Qui', t.qui)}
+        <label class="tri-date">Date<input type="date" name="date" value="${t.date || ''}"></label></div></fieldset>`;
   fiche.innerHTML = `<form method="dialog" id="fTri">
     <div class="fiche-tete"><h2>Fiches proposées</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps"><p>Vérifiez, corrigez, puis ajoutez. Rien n’est créé avant.</p>${props.map(bloc).join('')}</div>
     <div class="fiche-pied"><span></span><button class="plein" id="creer"></button></div></form>`;
-  const f = $('#fTri'), blocs = [...f.querySelectorAll('fieldset')], val = (b, k) => b.querySelector(`[name=${k}]`);
+  const f = $('#fTri'), blocs = [...f.querySelectorAll('fieldset.tri')], val = (b, k) => b.querySelector(`[name=${k}]`);
   const maj = () => {
     let n = 0;
     blocs.forEach(b => {
       const g = val(b, 'genre').value; if (g) n++;
       b.classList.toggle('tri-non', !g); b.querySelector('.tri-detail').hidden = !g;
       b.querySelector('.tri-nom').textContent = g === 'rendezvous' ? 'Avec qui' : g === 'bibliotheque' ? 'Nom' : g === 'questions' ? 'Question' : 'Démarche';
-      b.querySelector('.tri-date').hidden = !['demarches', 'rendezvous'].includes(g); val(b, 'qui').parentNode.hidden = g === 'bibliotheque';
+      b.querySelector('.tri-date').hidden = !['demarches', 'rendezvous'].includes(g); b.querySelector('.qui-choix').hidden = g === 'bibliotheque';
     });
     $('#creer').textContent = n ? 'Ajouter ' + pluriel(n, 'fiche', 'fiches') : 'Aucune fiche à ajouter'; $('#creer').disabled = !n;
   };
@@ -855,7 +877,7 @@ function ouvrirTri(r) {
     ev.preventDefault();
     const maintenant = Date.now(), vu = `Vu en réunion le ${r.date.split('-').reverse().join('/')}.`, lot = [], crees = [];
     blocs.forEach((b, i) => {
-      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = val(b, 'qui').value, date = val(b, 'date').value, t = props[i];
+      const o = val(b, 'genre').value, nom = val(b, 'nom').value.trim(), qui = quiCoches(b), date = val(b, 'date').value, t = props[i];
       if (!o || !nom) return;
       const id = B.nouvelId(o), commun = Object.assign({ nom, ordre: maintenant + i }, signature());
       const donnees = o === 'demarches' ? { qui, statut: 'À faire', pourLe: date, etape: '', remarque: (t.plus ? t.plus + '\n' : '') + vu }

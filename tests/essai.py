@@ -48,11 +48,10 @@ with sync_playwright() as p:
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
     t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 16', '0 sur 6', '0 sur 5', '0 sur 9', '23 questions ouvertes', 'dont 19 à trancher', '2 outils en brouillon', 'Encore 2 à prendre')))
 
-    # téléphone : barre du bas, les autres onglets sous « Plus »
-    ok('barre du bas : 4 onglets et « Plus »', g.is_visible('.nav-principal a[data-o=questions]') and g.is_visible('#plus') and not g.is_visible('.nav-plus a[data-o=fichiers]'))
-    g.click('#plus'); ok('« Plus » ouvre les autres onglets', g.is_visible('.nav-plus a[data-o=fichiers]'))
-    g.click('.nav-plus a[data-o=fichiers]'); g.wait_for_selector('#depot'); ok('« Plus » se referme et l’onglet s’ouvre', not g.is_visible('.nav-plus a[data-o=fichiers]') and 'ici' in g.get_attribute('#plus', 'class'))
-    aller('accueil')
+    # téléphone : l'accueil en tuiles, une par onglet, et « ‹ Accueil » pour revenir
+    ok('accueil : une tuile pour chaque onglet', g.locator('.tuile').count() == 8 and not g.is_visible('#retour'))
+    g.click('.tuile[href="#fichiers"]'); g.wait_for_selector('#depot'); ok('une tuile ouvre son onglet, avec sa couleur', g.is_visible('#retour') and 't-ardoise' in g.get_attribute('body', 'class'))
+    g.click('#retour'); g.wait_for_selector('.tuiles'); ok('« ‹ Accueil » ramène aux tuiles', not g.is_visible('#retour'))
 
     # mode d'emploi pour installer l'appli
     ok('accueil : proposition d’installer l’appli', g.is_visible('#blocInstaller'))
@@ -78,6 +77,16 @@ with sync_playwright() as p:
     aller('demarches'); g.click('[data-ouvre=dem010]'); g.fill('[name=remarque]', 'Voir https://exemple.fr/a?b=1&c=2. <b>gras</b>'); g.click('#fFiche .fiche-pied .plein'); att('gras')
     d = docs('demarches')['demarches/dem010']; ok('modification signée, autres champs gardés', d['majPar'] == 'Basile' and d['statut'] == 'En cours' and d['qui'] == next(x['qui'] for x in json.load(open(sys.argv[1], encoding='utf-8'))['onglets']['demarches'] if x['id'] == 'dem010'))
     ok('texte affiché sans être exécuté, lien cliquable', '<b>gras</b>' in g.inner_text('#lignes') and g.query_selector('a[href="https://exemple.fr/a?b=1&c=2"]') is not None)
+    # « Qui » : un, deux ou trois prénoms cochés
+    g.click('[data-ouvre=dem010]'); ok('qui : les prénoms de l’équipe à cocher', g.locator('#fFiche .puce').count() >= 2)
+    coche = lambda n, oui=True: (g.check if oui else g.uncheck)(f'#fFiche input[name=qui][value="{n}"]', force=True)
+    [coche(i.get_attribute('value'), False) for i in g.locator('#fFiche input[name=qui]').all()]; coche('Alix'); coche('Basile')
+    g.click('#fFiche .fiche-pied .plein'); g.wait_for_timeout(80); q2 = docs('demarches')['demarches/dem010']['qui']
+    ok('qui : deux prénoms gardés ensemble', q2 == 'Alix et Basile')
+    g.select_option('#fQui', 'Alix'); g.wait_for_timeout(50); vu_a = 'dem010' in g.inner_html('#lignes')
+    g.select_option('#fQui', 'Basile'); g.wait_for_timeout(50); ok('qui : la démarche compte pour chacun des deux', vu_a and 'dem010' in g.inner_html('#lignes'))
+    g.select_option('#fQui', ''); g.click('[data-ouvre=dem010]'); coche('Alix', False); coche('Basile', False)
+    g.click('#fFiche .fiche-pied .plein'); g.wait_for_timeout(80); ok('qui : personne de coché = à décider', docs('demarches')['demarches/dem010']['qui'] == '' and 'À décider' in g.inner_text('[data-ouvre=dem010]'))
     g.click('[data-coche=dem010]'); att('Marquée'); g.wait_for_timeout(50); ok('cocher = Fait', docs('demarches')['demarches/dem010']['statut'] == 'Fait')
     g.click('#avis button'); g.wait_for_timeout(80); ok('annuler remet le statut d’avant', docs('demarches')['demarches/dem010']['statut'] == 'En cours')
     g.click('#ajouter'); g.fill('[name=nom]', 'Tâche test'); g.select_option('[name=etape]', '__autre'); g.fill('[name=etape__autre]', '5. Nouvelle étape'); g.fill('[name=pourLe]', '2020-01-01'); g.click('#fFiche .fiche-pied .plein'); att('5. Nouvelle étape')
@@ -104,12 +113,12 @@ with sync_playwright() as p:
     g.fill('[name=rdvDate]', '2099-03-12'); g.fill('[name=rdvHeure]', '14:30'); g.check('[name=rdvAConfirmer]')
     g.fill('[name=objectif]', 'Valider l’offre. Basile pourra ensuite faire la maquette.')
     g.click('button[value=trier]'); g.wait_for_selector('#fTri')
-    lu = g.evaluate("[...document.querySelectorAll('.tri')].map(b=>['genre','nom','qui','date'].map(k=>b.querySelector(`[name=${k}]`).value))")
-    attendu = [['questions', 'Le nom de la société reste à décider.', 'À décider', None], ['demarches', 'Chercher une salle', 'Tous', ''],
+    lu = g.evaluate("[...document.querySelectorAll('.tri')].map(b=>['genre','nom','qui','date'].map(k=>k==='qui'?[...b.querySelectorAll('[name=qui]:checked')].map(i=>i.value).join('+'):b.querySelector(`[name=${k}]`).value))")
+    attendu = [['questions', 'Le nom de la société reste à décider.', '', None], ['demarches', 'Chercher une salle', 'Alix+Basile', ''],
         ['demarches', 'Préparer l’affiche', 'Basile', '2099-03-12'], ['demarches', 'Repérer des imprimeurs', 'Basile', '2099-03-12'], ['', None, None, None],
-        ['demarches', 'Envoyer le <b>devis</b>', 'Alix et Basile', '2099-03-10'], ['demarches', 'Appeler la mairie', 'Alix', '2099-03-12'], ['demarches', 'Relire le contrat', 'Carole', '2099-03-12'],
-        ['questions', 'Combien de places par séance', 'À décider', None], ['questions', 'Quel tarif', 'Basile', None],
-        ['rendezvous', 'L’équipe', 'Tous', '2099-03-12'], ['demarches', 'Confirmer la date du prochain rendez-vous', 'Tous', '2099-03-12'], ['demarches', 'Faire la maquette', 'Basile', '']]
+        ['demarches', 'Envoyer le <b>devis</b>', 'Alix+Basile', '2099-03-10'], ['demarches', 'Appeler la mairie', 'Alix', '2099-03-12'], ['demarches', 'Relire le contrat', 'Carole', '2099-03-12'],
+        ['questions', 'Combien de places par séance', '', None], ['questions', 'Quel tarif', 'Basile', None],
+        ['rendezvous', 'L’équipe', 'Alix+Basile', '2099-03-12'], ['demarches', 'Confirmer la date du prochain rendez-vous', 'Alix+Basile', '2099-03-12'], ['demarches', 'Faire la maquette', 'Basile', '']]
     bon = len(lu) == len(attendu) and all(y is None or x == y for a, b2 in zip(lu, attendu) for x, y in zip(a, b2))
     if not bon: print(lu)
     ok('compte rendu trié : qui, quoi, pour quand', bon)
