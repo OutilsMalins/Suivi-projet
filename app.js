@@ -49,8 +49,8 @@ const ONGLETS = {
       ['lien', 'Lien', 'texte'], ['fiabilite', 'Fiabilité', 'statut']]
   },
   brouillons: {
-    nom: 'Brouillons', ajout: 'Ajouter un outil', un: 'Outil', statut: 'statut',
-    aide: 'Les outils à l’essai, à remplir à plusieurs. Une idée de nouvel outil ? Ajoutez-la avec l’état « Idée ».',
+    nom: 'Outils', ajout: 'Ajouter une idée d’outil', un: 'Idée d’outil', statut: 'statut',
+    aide: 'En haut, nos outils : on les complète à plusieurs, au fur et à mesure. En dessous, les idées de nouveaux outils, avec leur état.',
     champs: [
       ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
       ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
@@ -340,7 +340,7 @@ function pageAccueil() {
     <section class="reperes">
       <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
       <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
-      <a href="#brouillons"><b>${pluriel(bro, 'outil', 'outils')} en brouillon</b><span>à préparer ou à tester</span></a>
+      <a href="#brouillons"><b>${pluriel(bro, 'idée d’outil', 'idées d’outils')}</b><span>à préparer ou à tester</span></a>
     </section>
     ${blocChangements()}
     <section><h2>Mes démarches</h2>
@@ -366,11 +366,11 @@ function pageAccueil() {
 }
 /* Ce que les autres ont changé ces 7 derniers jours (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
 // Le nom n'est affiché que pour les fichiers : pour une fiche, celui qui écrit n'est pas toujours celui qui a eu l'idée.
-const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Outil', fichiers: 'le fichier' };
-const FEMININ = ['demarches', 'questions', 'bibliotheque'];
+const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', fichiers: 'le fichier' };
+const FEMININ = ['demarches', 'questions', 'bibliotheque', 'brouillons'];
 const faitQuoi = c => c.o === 'fichiers' ? `<span class="qui">${ech(c.par)}</span> ${c.verbe} ${c.noms.length === 1 ? UN[c.o] : c.noms.length + ' ' + DES[c.o]}`
   : `${c.noms.length === 1 ? UN[c.o] : c.noms.length + ' ' + DES[c.o]} ${c.verbe === 'a ajouté' ? 'ajouté' : 'modifié'}${FEMININ.includes(c.o) ? 'e' : ''}${c.noms.length > 1 ? 's' : ''}`;
-const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'outils', fichiers: 'fichiers' };
+const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', fichiers: 'fichiers' };
 function changements() {
   const moi = monNom(), depuis = Date.now() - 7 * 864e5, l = [];
   Object.keys(ONGLETS).forEach(o => D(o).forEach(x => {
@@ -407,7 +407,7 @@ function pageListe(o) {
   $('#page').innerHTML = `
     <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
     <p class="aide">${c.aide}</p>
-    ${o === 'brouillons' ? '<h3 class="sous-titre">À ouvrir et à remplir</h3><div id="cartesOutils"></div><h3 class="sous-titre">Autres outils, en projet</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
+    ${o === 'brouillons' ? '<h3 class="sous-titre">Nos outils</h3><div id="cartesOutils"></div><h3 class="sous-titre">Idées d’outils</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
   $('#ajouter').onclick = () => ouvrir(o, null);
   cartesOutils();
   $('#filtres').innerHTML = `<input type="search" id="cherche" placeholder="Chercher" aria-label="Chercher"><select id="fQui" aria-label="Filtrer par personne"></select><select id="fStatut" aria-label="Filtrer par statut"></select>`;
@@ -536,7 +536,7 @@ function deplacerRendezvous(x, champs) {
   const moi = { coll: 'rendezvous', id: x.id, champs, avant: Object.fromEntries(Object.keys(champs).map(k => [k, x[k] || ''])) };
   const tout = [moi].concat(suite), nb = c => suite.filter(i => i.coll === c).length;
   const bouts = [nb('demarches') && pluriel(nb('demarches'), 'démarche', 'démarches'), nb('questions') && pluriel(nb('questions'), 'question', 'questions'),
-    nb('brouillons') && pluriel(nb('brouillons'), 'outil', 'outils')].filter(Boolean);
+    nb('brouillons') && pluriel(nb('brouillons'), 'idée d’outil', 'idées d’outils')].filter(Boolean);
   const texte = autre && lignesLiees(x.date, champs.date).length ? `Enregistré. Un autre rendez-vous est prévu le ${jour} : le reste n’a pas été déplacé.`
     : bouts.length ? `Enregistré. Nouvelle date aussi pour ${bouts.join(', ').replace(/, ([^,]*)$/, ' et $1')}.` : 'Enregistré.';
   enregistre(B.modifieTout(signe(tout)).then(() => dire(texte, 'Annuler', () =>
@@ -906,7 +906,7 @@ const BMC = [
 ];
 const blocsRemplis = () => BMC.filter(([k]) => idees('bmc', k).length).length;
 
-/* ---------- Les outils qui s'ouvrent depuis les brouillons : tableaux d'idées, ébauche du site, essai de créneaux ---------- */
+/* ---------- Les outils qui s'ouvrent depuis l'onglet Outils : tableaux d'idées, ébauche du site, essai de créneaux ---------- */
 // Tout est rangé dans « reglages », déjà couvert par les règles publiées : une idée par document, pour que
 // plusieurs personnes ajoutent en même temps sans rien effacer.
 const SONCASE = { id: 'soncase', nom: 'Arguments de vente (SONCASE)', aide: 'Sept raisons d’acheter. Pour chacune, notez ce qui peut convaincre une entreprise.', blocs: [
@@ -958,8 +958,8 @@ function supprimerTableau(t) {
 function pageTableau(id) {
   const t = tableau(id), p = $('#page');
   if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
-  if (!t) { p.innerHTML = '<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p><p class="vide">Ce tableau n’existe plus.</p>'; return; }
-  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+  if (!t) { p.innerHTML = '<p><a class="lien" href="#brouillons">Retour aux outils</a></p><p class="vide">Ce tableau n’existe plus.</p>'; return; }
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
     <div class="titre"><h2>${ech(t.nom)}</h2><span class="fiche-choix">${t.cases ? '<button class="lien" id="reglerTableau">Modifier le tableau</button>' : ''}<button class="plein" id="exporterTableau">Exporter en PDF</button></span></div>
     <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, puis dit s’il est d’accord ou pas d’accord avec celles des autres.</p>
     <div class="cases${id === 'bmc' ? ' cases-bmc' : ''}" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees ${ech(k)}"><h3>${ech(nom)}</h3>${Array.isArray(q) ? `<details><summary>Questions pour vous aider</summary><ul class="aide-bmc">${q.map(x => `<li>${ech(x)}</li>`).join('')}</ul></details>` : q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
@@ -1124,7 +1124,7 @@ function pageSite() {
   const v = objet('site'), c = COULEURS[v.couleur] ? v.couleur : 'vert';
   const zone = (k, html, balise) => `<${balise || 'div'} class="s-zone${v[k] ? '' : ' s-vide'}"><button data-site="${k}" aria-label="Écrire : ${ech(SITE.find(x => x[0] === k)[1])}"></button>${html}</${balise || 'div'}>`;
   const t = k => v[k] || SITE.find(x => x[0] === k)[3], l = k => t(k).split('\n').map(x => x.trim()).filter(Boolean), para = k => l(k).map(x => `<p>${ech(x)}</p>`).join('');
-  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
     <div class="titre"><h2>Ébauche du site internet</h2><label class="couleur">Couleur<select id="couleur">${Object.entries(COULEURS).map(([k, x]) => `<option value="${k}"${k === c ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>
     <p class="aide">Touchez une partie de la page pour l’écrire. Les textes en gris sont des exemples. C’est un brouillon pour l’équipe : personne d’autre ne le voit.</p>
     <div class="s-page" style="--s:${COULEURS[c][1]}">
@@ -1151,7 +1151,7 @@ function pageCreneaux() {
   if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
   const r = reglesCreneaux(), v = objet('creneaux'), d0 = minutes(r.debut), pas = r.duree + r.pause, fin = d0 + pas * (r.nombre - 1) + r.duree;
   const l = Array.from({ length: r.nombre }, (_, i) => ({ i, debut: d0 + pas * i, n: Math.min(v['i' + i] || 0, r.places) })), total = l.reduce((s, x) => s + x.n, 0);
-  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux brouillons</a></p>
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
     <div class="titre"><h2>Essai de créneaux</h2><button class="plein" id="regler">Changer les réglages</button></div>
     <p class="aide">Pour voir une matinée chez un client et comparer plusieurs organisations. ${v.duree ? '' : 'Ce sont des valeurs d’exemple : rien n’est décidé.'}</p>
     <p class="bilan"><b>${ech(r.lieu)}</b><br>Coach sur place de ${enHeure(d0 - r.avant)} à ${enHeure(fin)}, soit ${enDuree(fin - d0 + r.avant)}. ${pluriel(r.nombre * r.places, 'place', 'places')} en tout, ${pluriel(total, 'inscrit', 'inscrits')}.</p>

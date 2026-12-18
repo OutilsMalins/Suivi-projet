@@ -1,6 +1,6 @@
 # Suivi du projet
 
-Appli web de suivi à plusieurs : réunions, démarches, rendez-vous, questions, infos et liens, brouillons, fichiers.
+Appli web de suivi à plusieurs : réunions, démarches, rendez-vous, questions, infos et liens, outils, fichiers.
 La page est hébergée par GitHub Pages. Les comptes, les données et les fichiers sont dans Firebase (offre gratuite Spark).
 
 **Ce dépôt est public : n'y mettre ni données du projet, ni adresse mail, ni copie de secours.**
@@ -37,7 +37,9 @@ Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-
 
 Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé ».
 
-## Outils à ouvrir (onglet Brouillons)
+## Outils à ouvrir (onglet Outils)
+
+L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) : les données ne changent pas. En haut « Nos outils », en dessous « Idées d'outils ».
 
 - **Tableaux d'idées** (`#bmc`, `#soncase`, `#tableau-…`) : chacun ajoute ses idées et dit « D'accord » ou « Pas d'accord ». Le BMC suit la numérotation et la disposition de la CCI Savoie, à l'écran (large) et dans le PDF. Tout éditeur peut créer un tableau, sans toucher au code. Une idée = un document `reglages/idee-…`.
 - **Ébauche du site** (`#site`) : l'aperçu d'une page dont on écrit les textes. Visible par l'équipe seulement.
