@@ -35,7 +35,14 @@ On écrit le résumé, une idée par ligne. `trierPhrase` (dans `app.js`) propos
 Ce n'est pas une intelligence artificielle : la personne vérifie et corrige avant que les fiches soient créées.
 Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-…`), déjà couverte par les règles publiées.
 
-Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé ».
+Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé » et aux nouveautés.
+
+## Nouveautés à l'ouverture
+
+À l'ouverture, une fenêtre « Les nouveautés » liste ce que les autres ont fait depuis la dernière visite : fiches, fichiers, réunions, idées dans les outils, cases cochées dans les étapes de la création. Ce qui est au nom de la personne (champ « Qui ») vient en premier, sous « Pour vous ». Rien de nouveau : pas de fenêtre. Aucune fenêtre non plus à la toute première ouverture.
+La date de la dernière visite est gardée dans `reglages/vus` (un champ `v_<adresse>` par personne), pour valoir sur tous ses appareils.
+Appli ouverte : quand quelqu'un met une démarche, une question… au nom de la personne, un message le dit, avec « Voir ».
+Une réponse écrite dans les étapes de la création n'a pas de date à elle : elle apparaît comme « Réponse écrite ou changée », sans dire laquelle.
 
 ## Les étapes de la création (`#creation`)
 
@@ -65,7 +72,7 @@ L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) 
 ## Limites
 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
-- Pas de rappel ni de notification.
+- Pas de notification quand l'appli est fermée (il faudrait un serveur payant). Les nouveautés s'affichent à l'ouverture, et un message apparaît si l'appli est ouverte.
 - Fichiers supprimés : ils restent 30 jours dans la corbeille de l'onglet Fichiers.
 - Copie de secours : réservée au créateur. La copie automatique marche sur ordinateur avec Chrome ou Edge, seulement quand l'appli est ouverte ; le dossier choisi est retenu par le navigateur de cet ordinateur.
 - L'appli n'envoie pas l'invitation elle-même : elle prépare le message.

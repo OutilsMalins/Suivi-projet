@@ -301,8 +301,19 @@ with sync_playwright() as p:
 
     # Alix revient : elle voit ce que Basile a changé, et la copie de secours
     sortir(); compte('alix@test.fr', False); att('Ce qui a changé'); t = g.inner_text('#changements')
-    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Info ajoutée', 'Question ajoutée', 'Quel nom ?', '19 questions modifiées', 'Nouveau')) and 'Basile' not in t)
-    g.click('#changements button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
+    # à l'ouverture, une fenêtre montre les nouveautés, ce qui est à son nom en premier
+    g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes')
+    ok('nouveautés à l’ouverture : « Pour vous » en premier', pn.index('Pour vous') < pn.index('Le reste') and 'questions modifiées à votre nom' in pn and 'Quel nom ?' in pn and 'Question ajoutée' in pn and 'Basile' not in pn)
+    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Info ajoutée', '13 questions modifiées', '6 questions modifiées à votre nom', 'Pour vous', 'Nouveau')) and 'Basile' not in t)
+    g.click('#fNouveautes button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
+    ok('la date de visite est gardée pour tous les appareils', docs('reglages').get('reglages/vus', {}).get('v_alix_test_fr', 0) > 0)
+    # appli ouverte : Basile met une démarche au nom d'Alix, un message le dit
+    dm = next(k for k, v in docs('demarches').items() if 'Alix' not in (v.get('qui') or ''))
+    g.evaluate("k=>{const e=JSON.parse(localStorage.faux);const d=JSON.parse(e.docs[k]);d.qui='Alix';d.majPar='Basile';d.majLe=Date.now();d.ordre=1;e.docs[k]=JSON.stringify(d);localStorage.faux=JSON.stringify(e);FAUX.relance()}", dm)
+    nomDm = docs('demarches')[dm]['nom']; att('Démarche modifiée à votre nom : ' + nomDm, '#avis'); g.click('#avis button'); g.wait_for_selector('#fFiche')
+    ok('appli ouverte : message quand une démarche passe à son nom', g.input_value('[name=nom]') == nomDm); g.click('#fermer')
+    g.reload(); g.wait_for_selector('#fNouveautes'); ok('à la réouverture, elle est dans « Pour vous »', nomDm in g.inner_text('#fNouveautes .nouveautes-moi')); g.click('#fNouveautes .plein')
+    g.reload(); att('Ce qui a changé'); g.wait_for_timeout(400); ok('rien de nouveau : pas de fenêtre', not g.query_selector('#fNouveautes'))
     aller('equipe')
     with g.expect_download() as dl: g.click('#copie')
     j = json.load(open(dl.value.path())); ok('copie de secours complète', len(j['onglets']['demarches']) == 37 and len(j['onglets']['questions']) == 24)

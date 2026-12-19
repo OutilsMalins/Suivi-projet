@@ -119,6 +119,9 @@ function enregistre(promesse, ok) {
   promesse.then(() => { if (ok) dire(ok); }, e => dire(messageErreur(e)));
 }
 
+// Pour ce que l'appli enregistre d'elle-même (la date de visite) : pas de message, même en cas d'échec.
+const enregistreSansBruit = promesse => { promesse.catch(() => {}); };
+
 /* ---------- État ---------- */
 const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {} };
 COLLS.forEach(c => { etat.donnees[c] = []; });
@@ -237,7 +240,9 @@ function demarrer() {
   etat.onglet = ORDRE.includes(voulu) || horsOnglet(voulu) || voulu === 'creation' ? voulu : 'accueil';
   // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
   const vu = 'vu_' + etat.qui.mail;
-  etat.depuis = Number(retenir(vu)) || Date.now() - 7 * 864e5; retenir(vu, String(Date.now()));
+  etat.depuisLocal = Number(retenir(vu)) || 0; retenir(vu, String(Date.now()));
+  etat.depuis = etat.depuisLocal || Date.now() - 7 * 864e5;
+  etat.ouvertLe = Date.now(); etat.nouveautesFaites = false; etat.signales = new Set();
   etat.copie = {};
   cadre();
   etat.arrets = COLLS.map(c => B.ecoute(c, liste => {
@@ -248,6 +253,7 @@ function demarrer() {
       if (m) etat.moi = m;
     }
     actualiser(c);
+    nouveautes(); signalerPourMoi(c);
     copieAuto();
   }, e => {
     if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
@@ -599,48 +605,107 @@ function pageAccueil() {
   brancherTuto(p);
   p.querySelectorAll('[data-etape]').forEach(a => { a.onclick = () => { etat.etapeVisee = a.dataset.etape; }; });
   const pt = $('#plusTard'); if (pt) pt.onclick = () => { retenir('tuto_vu', '1'); $('#blocInstaller').remove(); dire('Le mode d’emploi reste dans Équipe et compte.'); };
-  p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => {
-    const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);
-    if (x) ouvrir(o, x); else location.hash = o;
-  }; });
+  p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => allerVers(b); });
   const t = $('#toutes'); if (t) t.onclick = () => allerQui(monNom());
   p.querySelectorAll('[data-qui]').forEach(b => { b.onclick = () => allerQui(b.dataset.qui); });
   brancherLignes(p, 'demarches');
 }
-/* Ce que les autres ont changé ces 7 derniers jours (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
+/* Ce que les autres ont changé (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
 // Le nom n'est affiché que pour les fichiers : pour une fiche, celui qui écrit n'est pas toujours celui qui a eu l'idée.
-const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', fichiers: 'le fichier' };
-const FEMININ = ['demarches', 'questions', 'bibliotheque', 'brouillons'];
-const faitQuoi = c => c.o === 'fichiers' ? `<span class="qui">${ech(c.par)}</span> ${c.verbe} ${c.noms.length === 1 ? UN[c.o] : c.noms.length + ' ' + DES[c.o]}`
-  : `${c.noms.length === 1 ? UN[c.o] : c.noms.length + ' ' + DES[c.o]} ${c.verbe === 'a ajouté' ? 'ajouté' : 'modifié'}${FEMININ.includes(c.o) ? 'e' : ''}${c.noms.length > 1 ? 's' : ''}`;
-const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', fichiers: 'fichiers' };
-function changements() {
-  const moi = monNom(), depuis = Date.now() - 7 * 864e5, l = [];
+const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', fichiers: 'le fichier', reunions: 'Réunion', idees: 'Idée' };
+const FEMININ = ['demarches', 'questions', 'bibliotheque', 'brouillons', 'reunions', 'idees'];
+const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', fichiers: 'fichiers', reunions: 'réunions', idees: 'idées' };
+const accord = (c, ajout) => (ajout ? 'ajouté' : 'modifié') + (FEMININ.includes(c.o) ? 'e' : '') + (c.noms.length > 1 ? 's' : '');
+const nomOutil = id => FOURNIS[id] || (tableau(id) || {}).nom || 'un outil';
+function faitQuoi(c) {
+  const n = c.noms.length, ajout = c.verbe === 'a ajouté';
+  if (c.o === 'fichiers') return `<span class="qui">${ech(c.par)}</span> ${c.verbe} ${n === 1 ? UN[c.o] : n + ' ' + DES[c.o]}`;
+  if (c.o === 'creation') return c.verbe === 'a répondu' ? 'Réponse écrite ou changée' : `${n === 1 ? 'Point' : n + ' points'} ${c.verbe === 'a coché' ? 'coché' : 'mis de côté (pas pour nous)'}${n > 1 ? 's' : ''}`;
+  if (c.pourMoi) return `${n === 1 ? (ajout ? (FEMININ.includes(c.o) ? 'Nouvelle ' : 'Nouveau ') + UN[c.o].toLowerCase() : UN[c.o] + ' ' + accord(c, false)) : n + ' ' + DES[c.o] + ' ' + accord(c, ajout)} à votre nom`;
+  return `${n === 1 ? UN[c.o] : n + ' ' + DES[c.o]} ${accord(c, ajout)}${c.o === 'idees' ? ' dans ' + ech(nomOutil(c.tableau)) : ''}`;
+}
+function changements(depuis = Date.now() - 7 * 864e5) {
+  const moi = monNom(), l = [], verbe = x => Math.abs(x.majLe - (x.ordre || 0)) < 60000 ? 'a ajouté' : 'a modifié';
+  const deqqn = x => x.majLe > depuis && x.majPar && x.majPar !== moi;
   Object.keys(ONGLETS).forEach(o => D(o).forEach(x => {
-    if (x.majLe > depuis && x.majPar && x.majPar !== moi)
-      l.push({ le: x.majLe, par: x.majPar, verbe: Math.abs(x.majLe - (x.ordre || 0)) < 60000 ? 'a ajouté' : 'a modifié', nom: x.nom, o, id: x.id });
+    if (deqqn(x)) l.push({ le: x.majLe, par: x.majPar, verbe: verbe(x), nom: x.nom, o, id: x.id, pourMoi: concerne(x, moi) });
   }));
   D('fichiers').forEach(f => {
     const c = f.corbeille;
     if (c && c.le > depuis && c.par !== moi) l.push({ le: c.le, par: c.par, verbe: 'a mis à la corbeille', nom: f.nom, o: 'fichiers' });
     else if (!c && f.le > depuis && f.par && f.par !== moi) l.push({ le: f.le, par: f.par, verbe: f.avant ? 'a remplacé' : 'a envoyé', nom: f.nom, o: 'fichiers' });
   });
+  reunions().forEach(r => { if (deqqn(r)) l.push({ le: r.majLe, par: r.majPar, verbe: verbe(r), nom: r.nom + (r.date ? ' (' + dateFr(r.date) + ')' : ''), o: 'reunions' }); });
+  D('reglages').forEach(x => { if (x.genre === 'idee' && deqqn(x)) l.push({ le: x.majLe, par: x.majPar, verbe: verbe(x), nom: x.nom, o: 'idees', tableau: x.tableau }); });
+  // Les étapes de la création : chaque case cochée garde qui et quand. Une réponse ne garde que qui : on se sert de la date du document.
+  const cr = objet('creation'), etapeDe = id => CREATION.find(e => casesDe(e).some(x => x[0] === id));
+  let coche = false;
+  Object.keys(cr).forEach(k => {
+    const id = k.slice(2), e = k.startsWith('t_') && cr[k] > depuis && cr['q_' + id] && cr['q_' + id] !== moi && etapeDe(id);
+    if (!e) return;
+    if (Math.abs(cr[k] - (cr.majLe || 0)) < 5000) coche = true;
+    l.push({ le: cr[k], par: cr['q_' + id], verbe: cr['c_' + id] === 'non' ? 'a mis de côté' : 'a coché', nom: e.court, o: 'creation', etape: e.k });
+  });
+  if (deqqn(cr) && !coche) l.push({ le: cr.majLe, par: cr.majPar, verbe: 'a répondu', nom: 'Les étapes de la création', o: 'creation' });
   // Ce qu'une personne a fait d'un coup (par exemple un rendez-vous déplacé et tout ce qui le suit) tient en une ligne.
   const groupes = [];
   l.sort((a, b) => b.le - a.le).forEach(c => {
-    const g = groupes.find(x => x.par === c.par && x.verbe === c.verbe && x.o === c.o && x.plusAncien - c.le < 120000);
+    const g = groupes.find(x => x.par === c.par && x.verbe === c.verbe && x.o === c.o && x.etape === c.etape && x.tableau === c.tableau && !x.pourMoi === !c.pourMoi && x.plusAncien - c.le < 120000);
     if (g) { g.noms.push(c.nom); g.plusAncien = c.le; } else groupes.push(Object.assign(c, { noms: [c.nom], plusAncien: c.le }));
   });
   return groupes;
 }
+const titreChangement = c => c.o === 'creation' || c.noms.length === 1 ? c.nom : (c.noms.length <= 3 ? joindre(c.noms) : c.noms.slice(0, 2).join(', ') + ` et ${c.noms.length - 2} autres`);
+const ligneChangement = (c, nouveau, sansPastille) => `<li class="ligne${c.pourMoi ? ' pour-moi' : ''}"><button class="corps" data-va="${c.o}" data-id="${c.noms.length === 1 ? ech(c.id || '') : ''}" data-cible="${ech(c.etape || c.tableau || '')}"><b>${ech(titreChangement(c))}</b>
+  <span class="infos"><span>${faitQuoi(c)}</span><span>${quand(c.le)}</span>${c.pourMoi && !sansPastille ? '<span class="pastille rouge">Pour vous</span>' : ''}${nouveau && c.le > etat.depuis ? '<span class="pastille jaune">Nouveau</span>' : ''}</span></button></li>`;
+// Aller voir un changement : la fiche s'ouvre, ou l'onglet, l'étape ou l'outil.
+function allerVers(b) {
+  const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);
+  if (x) return ouvrir(o, x);
+  if (o === 'creation') etat.etapeVisee = b.dataset.cible || '';
+  location.hash = o === 'idees' ? b.dataset.cible : o;
+}
 function blocChangements() {
   const l = changements(), max = 8;
-  const titre = c => c.noms.length === 1 ? c.nom : (c.noms.length <= 3 ? c.noms.slice(0, -1).join(', ') + ' et ' + c.noms[c.noms.length - 1] : c.noms.slice(0, 2).join(', ') + ` et ${c.noms.length - 2} autres`);
   return `<section id="changements"><h2>Ce qui a changé</h2><p class="petit">Par les autres, ces 7 derniers jours.</p>
-    ${l.length ? `<ul class="lignes">${l.slice(0, max).map(c => `<li class="ligne"><button class="corps" data-va="${c.o}" data-id="${c.noms.length === 1 ? ech(c.id || '') : ''}"><b>${ech(titre(c))}</b>
-      <span class="infos"><span>${faitQuoi(c)}</span><span>${quand(c.le)}</span>${c.le > etat.depuis ? '<span class="pastille jaune">Nouveau</span>' : ''}</span></button></li>`).join('')}</ul>
+    ${l.length ? `<ul class="lignes">${l.slice(0, max).map(c => ligneChangement(c, true)).join('')}</ul>
       ${l.length > max ? `<p class="petit">Et ${pluriel(l.length - max, 'autre changement', 'autres changements')}.</p>` : ''}`
     : '<p class="vide">Rien de nouveau.</p>'}</section>`;
+}
+
+/* ---------- Les nouveautés, à l'ouverture de l'appli ---------- */
+// La dernière visite de chacun est gardée dans reglages/vus (un champ par personne), pour valoir sur tous ses appareils.
+const cleVu = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
+function nouveautes() {
+  if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c])) return;
+  etat.nouveautesFaites = true;
+  const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0);
+  if (avant) etat.depuis = avant;
+  enregistreSansBruit(vus.id ? B.modifie('reglages', 'vus', { [cleVu()]: Date.now() }) : B.ecris('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
+  const l = avant ? changements(avant) : [];
+  l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
+  if (!l.length || fiche.open) return;
+  const pourMoi = l.filter(c => c.pourMoi), autres = l.filter(c => !c.pourMoi), max = 10;
+  const liste = x => `<ul class="lignes">${x.slice(0, max).map(c => ligneChangement(c, false, true)).join('')}</ul>${x.length > max ? `<p class="petit">Et ${pluriel(x.length - max, 'autre changement', 'autres changements')} : voir l’accueil.</p>` : ''}`;
+  fiche.innerHTML = `<form method="dialog" id="fNouveautes"><div class="fiche-tete"><h2>Les nouveautés</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps"><p class="petit">Ce que les autres ont fait depuis votre dernière visite, le ${ech(quand(avant))}.</p>
+    ${pourMoi.length ? `<section class="nouveautes-moi"><h3>Pour vous</h3>${liste(pourMoi)}</section>` : ''}
+    ${autres.length ? `<section><h3>${pourMoi.length ? 'Le reste' : 'Dans l’équipe'}</h3>${liste(autres)}</section>` : ''}</div>
+    <div class="fiche-pied"><span></span><button class="plein">J’ai vu</button></div></form>`;
+  $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+  fiche.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { fiche.close(); allerVers(b); }; });
+  fiche.showModal();
+}
+// Appli ouverte : quand quelqu'un met à votre nom une démarche, une question…, un message le dit.
+function signalerPourMoi(c) {
+  if (!etat.nouveautesFaites || !ONGLETS[c]) return;
+  const moi = monNom();
+  const l = D(c).filter(x => x.majLe > etat.ouvertLe && x.majPar && x.majPar !== moi && concerne(x, moi) && !etat.signales.has(c + x.id + x.majLe));
+  if (!l.length) return;
+  l.forEach(x => etat.signales.add(c + x.id + x.majLe));
+  const x = l[l.length - 1], neuf = Math.abs(x.majLe - (x.ordre || 0)) < 60000;
+  dire(l.length > 1 ? `${l.length} ${DES[c]} à votre nom ont changé.` : `${neuf ? (FEMININ.includes(c) ? 'Nouvelle ' : 'Nouveau ') + UN[c].toLowerCase() : UN[c] + (FEMININ.includes(c) ? ' modifiée' : ' modifié')} à votre nom : ${x.nom}`,
+    'Voir', () => { if (l.length > 1) { etat.filtres[c] = { qui: moi }; location.hash = c; } else ouvrir(c, x); });
 }
 function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
 

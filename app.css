@@ -350,3 +350,8 @@ a.etiquette-crea:hover { text-decoration: underline; }
 .depuis-outil ul { margin: 2px 0 6px; padding-left: 18px; list-style: disc; }
 .depuis-titre { margin-top: 4px; font-size: 14px; font-weight: 650; color: var(--encre); }
 .syn-etape label { font-weight: 650; }
+
+/* Nouveautés à l'ouverture */
+#fNouveautes h3 { font-size: 16px; margin-bottom: 6px; }
+.fiche-tete button { flex: none; }
+.nouveautes-moi { border-left: 4px solid var(--alerte); padding-left: 12px; }
