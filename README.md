@@ -36,12 +36,13 @@ On écrit le résumé, une idée par ligne. `trierPhrase` (dans `app.js`) propos
 Ce n'est pas une intelligence artificielle : la personne vérifie et corrige avant que les fiches soient créées.
 Les réunions sont rangées dans la collection `reglages` (identifiant `reunion-…`), déjà couverte par les règles publiées.
 
-Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert seulement à « Ce qui a changé » et aux nouveautés.
+Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celui qui a eu l'idée. `majPar` sert à « Ce qui a changé » et aux nouveautés, qui disent qui a fait quoi.
 
 ## Nouveautés à l'ouverture
 
 À l'ouverture, une fenêtre « Les nouveautés » liste ce que les autres ont fait depuis la dernière visite : fiches, fichiers, réunions, idées dans les outils, cases cochées dans les étapes de la création. Ce qui est au nom de la personne (champ « Qui ») vient en premier, sous « Pour vous ». Rien de nouveau : pas de fenêtre. Aucune fenêtre non plus à la toute première ouverture.
 La date de la dernière visite est gardée dans `reglages/vus` (un champ `v_<adresse>` par personne), pour valoir sur tous ses appareils.
+Chaque avis « D'accord » ou « Pas d'accord » dans un outil garde sa date (`vt_<adresse>` à côté de `v_<adresse>`) : les nouveautés le montrent, en « Pour vous » si l'idée est la vôtre (`auteur`). Les avis donnés avant cet ajout n'ont pas de date et n'y apparaissent pas.
 Appli ouverte : quand quelqu'un met une démarche, une question… au nom de la personne, un message le dit, avec « Voir ».
 Une réponse écrite dans les étapes de la création n'a pas de date à elle : elle apparaît comme « Réponse écrite ou changée », sans dire laquelle.
 

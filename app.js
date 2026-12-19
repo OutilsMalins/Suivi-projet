@@ -611,19 +611,21 @@ function pageAccueil() {
   brancherLignes(p, 'demarches');
 }
 /* Ce que les autres ont changé (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
-// Le nom n'est affiché que pour les fichiers : pour une fiche, celui qui écrit n'est pas toujours celui qui a eu l'idée.
+// Chaque ligne dit qui a fait quoi : « Basile a modifié 2 démarches ».
 const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', fichiers: 'le fichier', reunions: 'Réunion', idees: 'Idée' };
+const UN1 = { demarches: 'une démarche', rendezvous: 'un rendez-vous', questions: 'une question', bibliotheque: 'une info', brouillons: 'une idée d’outil', fichiers: 'un fichier', reunions: 'une réunion', idees: 'une idée' };
 const FEMININ = ['demarches', 'questions', 'bibliotheque', 'brouillons', 'reunions', 'idees'];
 const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', fichiers: 'fichiers', reunions: 'réunions', idees: 'idées' };
-const accord = (c, ajout) => (ajout ? 'ajouté' : 'modifié') + (FEMININ.includes(c.o) ? 'e' : '') + (c.noms.length > 1 ? 's' : '');
 const nomOutil = id => FOURNIS[id] || (tableau(id) || {}).nom || 'un outil';
 function faitQuoi(c) {
-  const n = c.noms.length, ajout = c.verbe === 'a ajouté';
-  if (c.o === 'fichiers') return `<span class="qui">${ech(c.par)}</span> ${c.verbe} ${n === 1 ? UN[c.o] : n + ' ' + DES[c.o]}`;
-  if (c.o === 'creation') return c.verbe === 'a répondu' ? 'Réponse écrite ou changée' : `${n === 1 ? 'Point' : n + ' points'} ${c.verbe === 'a coché' ? 'coché' : 'mis de côté (pas pour nous)'}${n > 1 ? 's' : ''}`;
-  if (c.pourMoi) return `${n === 1 ? (ajout ? (FEMININ.includes(c.o) ? 'Nouvelle ' : 'Nouveau ') + UN[c.o].toLowerCase() : UN[c.o] + ' ' + accord(c, false)) : n + ' ' + DES[c.o] + ' ' + accord(c, ajout)} à votre nom`;
-  return `${n === 1 ? UN[c.o] : n + ' ' + DES[c.o]} ${accord(c, ajout)}${c.o === 'idees' ? ' dans ' + ech(nomOutil(c.tableau)) : ''}`;
+  const n = c.noms.length, qui = `<span class="qui">${ech(c.par)}</span> `, dans = ' dans ' + ech(nomOutil(c.tableau));
+  if (c.o === 'creation') return qui + (c.verbe === 'a répondu' ? 'a écrit ou changé une réponse' : `${c.verbe} ${n === 1 ? 'un point' : n + ' points'}${c.verbe === 'a mis de côté' ? ' (pas pour nous)' : ''}`);
+  if (c.o === 'avis') return qui + `${c.verbe} ${c.pourMoi ? (n === 1 ? 'votre idée' : n + ' de vos idées') : n === 1 ? 'une idée' : n + ' idées'}${dans}`;
+  return qui + `${c.verbe} ${n === 1 ? UN1[c.o] : n + ' ' + DES[c.o]}${c.pourMoi ? ' à votre nom' : ''}${c.o === 'idees' ? dans : ''}`;
 }
+// Les avis « D'accord » et « Pas d'accord » : chacun garde sa date (vt_…) à côté de son avis (v_…).
+const cleAvis = mail => String(mail).toLowerCase().replace(/[^a-z0-9]/g, '_');
+const nomDeCle = k => (D('membres').find(m => cleAvis(m.id) === k) || {}).nom || 'Quelqu’un';
 function changements(depuis = Date.now() - 7 * 864e5) {
   const moi = monNom(), l = [], verbe = x => Math.abs(x.majLe - (x.ordre || 0)) < 60000 ? 'a ajouté' : 'a modifié';
   const deqqn = x => x.majLe > depuis && x.majPar && x.majPar !== moi;
@@ -637,6 +639,12 @@ function changements(depuis = Date.now() - 7 * 864e5) {
   });
   reunions().forEach(r => { if (deqqn(r)) l.push({ le: r.majLe, par: r.majPar, verbe: verbe(r), nom: r.nom + (r.date ? ' (' + dateFr(r.date) + ')' : ''), o: 'reunions' }); });
   D('reglages').forEach(x => { if (x.genre === 'idee' && deqqn(x)) l.push({ le: x.majLe, par: x.majPar, verbe: verbe(x), nom: x.nom, o: 'idees', tableau: x.tableau }); });
+  const maCle = cleAvis(etat.qui.mail);
+  D('reglages').forEach(x => { if (x.genre === 'idee') Object.keys(x).forEach(k => {
+    const cle = k.slice(3), v = avis1(x['v_' + cle]);
+    if (!k.startsWith('vt_') || !(x[k] > depuis) || cle === maCle) return;
+    l.push({ le: x[k], par: nomDeCle(cle), verbe: v === 'oui' ? 'est d’accord avec' : v === 'non' ? 'n’est pas d’accord avec' : 'a retiré son avis sur', nom: x.nom, o: 'avis', tableau: x.tableau, pourMoi: (x.auteur || x.majPar) === moi });
+  }); });
   // Les étapes de la création : chaque case cochée garde qui et quand. Une réponse ne garde que qui : on se sert de la date du document.
   const cr = objet('creation'), etapeDe = id => CREATION.find(e => casesDe(e).some(x => x[0] === id));
   let coche = false;
@@ -663,7 +671,7 @@ function allerVers(b) {
   const o = b.dataset.va, x = ONGLETS[o] && D(o).find(y => y.id === b.dataset.id);
   if (x) return ouvrir(o, x);
   if (o === 'creation') etat.etapeVisee = b.dataset.cible || '';
-  location.hash = o === 'idees' ? b.dataset.cible : o;
+  location.hash = ['idees', 'avis'].includes(o) ? b.dataset.cible : o;
 }
 function blocChangements() {
   const l = changements(), max = 8;
@@ -704,7 +712,7 @@ function signalerPourMoi(c) {
   if (!l.length) return;
   l.forEach(x => etat.signales.add(c + x.id + x.majLe));
   const x = l[l.length - 1], neuf = Math.abs(x.majLe - (x.ordre || 0)) < 60000;
-  dire(l.length > 1 ? `${l.length} ${DES[c]} à votre nom ont changé.` : `${neuf ? (FEMININ.includes(c) ? 'Nouvelle ' : 'Nouveau ') + UN[c].toLowerCase() : UN[c] + (FEMININ.includes(c) ? ' modifiée' : ' modifié')} à votre nom : ${x.nom}`,
+  dire(l.length > 1 ? `${l.length} ${DES[c]} à votre nom ont changé.` : `${x.majPar} a ${neuf ? 'ajouté' : 'modifié'} ${UN1[c]} à votre nom : ${x.nom}`,
     'Voir', () => { if (l.length > 1) { etat.filtres[c] = { qui: moi }; location.hash = c; } else ouvrir(c, x); });
 }
 function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
@@ -1360,13 +1368,13 @@ function pageTableau(id) {
     // Un texte collé sur plusieurs lignes donne une idée par ligne.
     const l = f.texte.value.split('\n').map(x => x.replace(/^[\s\-–—•*·]+/, '').trim()).filter(Boolean), base = Date.now(); if (!l.length) return f.texte.focus();
     f.texte.value = ''; f.texte.focus();
-    enregistre(B.ecrisTout(l.map((nom, i) => ({ coll: 'reglages', id: 'idee-' + B.nouvelId('reglages'), donnees: Object.assign({ genre: 'idee', tableau: id, bloc: f.dataset.ajoute, nom, ordre: base + i }, signature()) }))));
+    enregistre(B.ecrisTout(l.map((nom, i) => ({ coll: 'reglages', id: 'idee-' + B.nouvelId('reglages'), donnees: Object.assign({ genre: 'idee', tableau: id, bloc: f.dataset.ajoute, nom, ordre: base + i, auteur: monNom() }, signature()) }))));
   }; f.texte.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); f.requestSubmit(); } };
   });
   dessinerIdees(id);
 }
 // La voix de chacun tient dans un champ à son nom : deux réponses en même temps ne s'effacent pas.
-const maVoix = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
+const maVoix = () => 'v_' + cleAvis(etat.qui.mail);
 const avis1 = v => v === true ? 'oui' : v || '';          // avant, « d'accord » était noté true
 const voix = (x, quoi) => Object.keys(x).filter(k => k.startsWith('v_') && avis1(x[k]) === quoi).length;
 const bilanVoix = x => [voix(x, 'oui') && `${voix(x, 'oui')} d’accord`, voix(x, 'non') && `${voix(x, 'non')} pas d’accord`].filter(Boolean).join(', ');
@@ -1378,7 +1386,7 @@ function dessinerIdees(id) {
     u.innerHTML = idees(id, u.dataset.bloc).map(x => `<li><button class="idee" data-idee="${ech(x.id)}">${ech(x.nom)}</button>
       <span class="voix">${[['oui', 'D’accord'], ['non', 'Pas d’accord']].map(([v, n]) => `<button class="accord ${v}" data-accord="${ech(x.id)}" data-v="${v}" aria-pressed="${avis1(x[maVoix()]) === v}">${n}${voix(x, v) ? ` <b>${voix(x, v)}</b>` : ''}</button>`).join('')}</span></li>`).join('');
   });
-  z.querySelectorAll('[data-accord]').forEach(b => { b.onclick = () => { const x = objet(b.dataset.accord), v = b.dataset.v; enregistre(B.modifie('reglages', x.id, { [maVoix()]: avis1(x[maVoix()]) === v ? '' : v })); }; });
+  z.querySelectorAll('[data-accord]').forEach(b => { b.onclick = () => { const x = objet(b.dataset.accord), v = b.dataset.v; enregistre(B.modifie('reglages', x.id, { [maVoix()]: avis1(x[maVoix()]) === v ? '' : v, ['vt_' + cleAvis(etat.qui.mail)]: Date.now() })); }; });
   z.querySelectorAll('[data-idee]').forEach(b => { b.onclick = () => ouvrirTexte('Idée', 'Idée', objet(b.dataset.idee).nom, nom => nom && enregistre(B.modifie('reglages', b.dataset.idee, Object.assign({ nom }, signature())), 'Enregistré.'), () => {
     const x = Object.assign({}, objet(b.dataset.idee)); delete x.id;
     enregistre(B.supprime('reglages', b.dataset.idee));
