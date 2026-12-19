@@ -362,3 +362,6 @@ dialog.large form { height: 94dvh; }
 dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; }
 .vue-page { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
 .vue-texte { margin: 0; padding: 14px; background: #fff; white-space: pre-wrap; font-size: 14px; }
+.vue-note { flex: none; padding: 10px 18px 4px; border-top: 1px solid var(--trait); background: var(--feuille); }
+.vue-note textarea { max-height: 28dvh; resize: vertical; }
+.vue-note .petit { min-height: 1.4em; margin: 4px 0 0; }

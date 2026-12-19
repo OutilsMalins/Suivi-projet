@@ -636,6 +636,7 @@ function changements(depuis = Date.now() - 7 * 864e5) {
     const c = f.corbeille;
     if (c && c.le > depuis && c.par !== moi) l.push({ le: c.le, par: c.par, verbe: 'a mis à la corbeille', nom: f.nom, o: 'fichiers' });
     else if (!c && f.le > depuis && f.par && f.par !== moi) l.push({ le: f.le, par: f.par, verbe: f.avant ? 'a remplacé' : 'a envoyé', nom: f.nom, o: 'fichiers' });
+    if (!c && f.noteLe > depuis && f.notePar && f.notePar !== moi) l.push({ le: f.noteLe, par: f.notePar, verbe: f.note ? 'a écrit une note sur' : 'a effacé une note sur', nom: f.nom, o: 'fichiers' });
   });
   reunions().forEach(r => { if (deqqn(r)) l.push({ le: r.majLe, par: r.majPar, verbe: verbe(r), nom: r.nom + (r.date ? ' (' + dateFr(r.date) + ')' : ''), o: 'reunions' }); });
   D('reglages').forEach(x => { if (x.genre === 'idee' && deqqn(x)) l.push({ le: x.majLe, par: x.majPar, verbe: verbe(x), nom: x.nom, o: 'idees', tableau: x.tableau }); });
@@ -1749,7 +1750,7 @@ function listeFichiers() {
   }; });
   z.querySelectorAll('[data-note]').forEach(b => { b.onclick = () => {
     const f = trouve(b.dataset.note), n = prompt('À quoi sert ce fichier ?', f.note || '');
-    if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim() }), 'Note enregistrée.');
+    if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim(), notePar: monNom(), noteLe: Date.now() }), 'Note enregistrée.');
   }; });
   z.querySelectorAll('[data-oter]').forEach(b => { b.onclick = () => {
     const f = trouve(b.dataset.oter), jete = c => B.modifie('fichiers', f.id, { corbeille: c });
@@ -1777,9 +1778,22 @@ async function voir(f) {
   const g = genreVue(f); if (!g) return prendre(f);
   fiche.innerHTML = `<form method="dialog" id="fVoir"><div class="fiche-tete"><h2>${ech(f.nom)}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
     <div class="fiche-corps" id="vue"><p class="attente">Chargement…</p></div>
-    <div class="fiche-pied"><span></span><button type="button" class="plein" id="vuePrendre">Télécharger</button></div></form>`;
+    <div class="vue-note" id="vueNote"${f.note ? '' : ' hidden'}><label>Note sur ce fichier<textarea id="noteTexte" rows="3" maxlength="2000" placeholder="À quoi sert ce fichier, ce qu’on en retient…">${ech(f.note || '')}</textarea></label><p class="petit" id="noteEtat" aria-live="polite"></p></div>
+    <div class="fiche-pied"><button type="button" class="lien" id="noteBouton">${f.note ? 'Cacher la note' : 'Ajouter une note'}</button><button type="button" class="plein" id="vuePrendre">Télécharger</button></div></form>`;
   const urls = [], vue = { fini: false };
-  const fin = () => { vue.fini = true; urls.forEach(u => URL.revokeObjectURL(u)); if (vue.doc) vue.doc.destroy(); };
+  // La note s'écrit sans quitter le fichier ; elle s'enregistre toute seule, et à la fermeture.
+  const ta = $('#noteTexte'), etatN = $('#noteEtat'), zoneN = $('#vueNote'), boutonN = $('#noteBouton');
+  let derniere = String(f.note || '').trim(), minuN;
+  const garderNote = () => {
+    clearTimeout(minuN); const v = ta.value.trim(); if (v === derniere) return; derniere = v;
+    etatN.textContent = navigator.onLine ? 'Enregistrement…' : 'Pas de réseau : la note partira au retour de la connexion.';
+    B.modifie('fichiers', f.id, { note: v, notePar: monNom(), noteLe: Date.now() })
+      .then(() => { etatN.textContent = 'Note enregistrée.'; }, e => { derniere = null; etatN.textContent = messageErreur(e); dire(messageErreur(e)); });
+  };
+  ta.oninput = () => { clearTimeout(minuN); etatN.textContent = ''; minuN = setTimeout(garderNote, 1200); };
+  ta.onblur = garderNote;
+  boutonN.onclick = () => { zoneN.hidden = !zoneN.hidden; boutonN.textContent = zoneN.hidden ? (ta.value.trim() ? 'Voir la note' : 'Ajouter une note') : 'Cacher la note'; if (!zoneN.hidden) ta.focus(); else garderNote(); };
+  const fin = () => { garderNote(); vue.fini = true; urls.forEach(u => URL.revokeObjectURL(u)); if (vue.doc) vue.doc.destroy(); };
   fiche.addEventListener('close', fin, { once: true });
   $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
   $('#vuePrendre').onclick = () => prendre(f);
