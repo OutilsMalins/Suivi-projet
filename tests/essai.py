@@ -281,7 +281,7 @@ with sync_playwright() as p:
     g.set_input_files('#choix', {'name': 'budget.xlsx', 'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'buffer': b'xlsx'}); att('budget.xlsx', '#listeF')
     lx = g.locator('#listeF .ligne', has_text='budget.xlsx')
     with g.expect_download() as dl: lx.locator('button.corps').click()
-    ok('Excel, Word… : pas de « Voir », un clic sur le nom le télécharge', lx.locator('button.lien[data-voir]').count() == 0 and dl.value.suggested_filename == 'budget.xlsx')
+    ok('Excel, Word… : pas de « Visionner », un clic sur le nom le télécharge', lx.locator('button.lien[data-voir]').count() == 0 and dl.value.suggested_filename == 'budget.xlsx')
     g.evaluate("id=>{const f=JSON.parse(JSON.parse(localStorage.faux).docs['fichiers/'+id]);f.id=id;return BASE.supprimeFichier(f)}", lx.locator('[data-prendre]').get_attribute('data-prendre')); g.wait_for_timeout(100)
     # Ranger un fichier : étapes et réunion ; il reste dans Fichiers
     g.evaluate("BASE.ecris('reglages', 'reunion-essai', {genre: 'reunion', nom: 'Réunion d’essai', date: '2027-01-10', crees: [{o: 'demarches', id: 'dem003', texte: 'x'}]})")
