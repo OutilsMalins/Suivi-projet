@@ -372,3 +372,12 @@ dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; 
 .note-texte { white-space: pre-wrap; }
 .notes .actions { margin-top: 4px; }
 .note-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; }
+
+/* Où on en est */
+.avancer { border: 2px solid var(--action); border-radius: 10px; padding: 14px 16px; background: var(--feuille); }
+.avancer h2 { margin-top: 0; }
+.avancer h3 { font-size: 16px; margin: 12px 0 4px; }
+.avancer-q { font-style: italic; color: var(--encre-2); }
+.avancer ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+.avancer ul { margin: 4px 0 0; padding-left: 18px; }
+.avancer li .qui { margin-left: 6px; }

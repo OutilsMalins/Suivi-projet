@@ -47,39 +47,51 @@ with sync_playwright() as p:
     g.set_input_files('#import', sys.argv[1]); att('Import terminé : 76 lignes'); att('1 sur 36'); ok('import : 36 démarches, 23 questions, 12 éléments, 3 rendez-vous, 2 outils',
         [len(docs(x)) for x in ('demarches', 'questions', 'bibliotheque', 'rendezvous', 'brouillons')] == [36, 23, 12, 3, 2])
     t = g.inner_text('#page'); ok('accueil : mêmes chiffres que le Google Sheet', all(x in t for x in ('1 sur 36 démarches faites', 'Aucune en retard', '23 questions ouvertes', 'dont 19 à trancher', '2 idées d’outils', 'Encore 2 à prendre')))
-    # Les étapes de la création : 78 cases, cocher, « Pas pour nous », retour à l'accueil
-    ok('accueil : les 9 étapes de la création', '0 sur 78' in t and g.locator('.piste a.couloir').count() == 9)
-    g.click('a.couloir[data-etape=bmc]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Accueil allumé', g.evaluate("document.querySelector('#etape-bmc').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Accueil')
-    g.click('[data-case=bm1]'); att('Coché par Alix'); att('1 sur 9', '#etape-bmc summary')
+    # Les étapes de la création : 79 cases, cocher, « Pas pour nous », retour à l'accueil
+    ok('accueil : les 7 étapes de la création et « Après »', '0 sur 79' in t and g.locator('.piste a.couloir').count() == 8)
+    g.click('a.couloir[data-etape=marche]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Accueil allumé', g.evaluate("document.querySelector('#etape-marche').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Accueil')
+    ok('le BMC est un outil de l’étude de marché, avec ses 9 cases', g.locator('#etape-marche [data-rep^=bm]').count() == 9 and 'Outil : le BMC' in g.inner_text('#etape-marche') and not g.query_selector('#etape-bmc'))
+    g.click('[data-case=em1]'); att('Coché par Alix'); att('1 sur 11', '#etape-marche summary')
+    g.click('[data-case=bm1]'); g.wait_for_timeout(80); ok('une case du BMC se coche mais ne compte pas', '1 sur 11' in g.inner_text('#etape-marche summary') and docs('reglages')['reglages/creation']['c_bm1'] == 'fait')
     g.click('#etape-formalites summary'); g.click('[data-non=fo7]'); att('Mis de côté par Alix'); att('0 sur 10', '#etape-formalites summary')
-    cr = docs('reglages')['reglages/creation']; ok('coche et « Pas pour nous » enregistrées', cr['c_bm1'] == 'fait' and cr['q_bm1'] == 'Alix' and cr['c_fo7'] == 'non' and cr['t_bm1'] > 0)
-    ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-bmc').open && document.querySelector('#etape-formalites').open"))
-    aller('accueil'); att('1 sur 77'); ok('accueil : 1 sur 77, BMC 1 sur 9', '1 sur 9' in g.inner_text('a.couloir[data-etape=bmc]'))
-    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
-    g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None
-    g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_bm1'] == '' and cr['c_fo7'] == '')
-    aller('accueil'); att('0 sur 78')
+    cr = docs('reglages')['reglages/creation']; ok('coche et « Pas pour nous » enregistrées', cr['c_em1'] == 'fait' and cr['q_em1'] == 'Alix' and cr['c_fo7'] == 'non' and cr['t_em1'] > 0)
+    ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-marche').open && document.querySelector('#etape-formalites').open"))
+    aller('accueil'); att('1 sur 78'); ok('accueil : 1 sur 78, étude de marché 1 sur 11', '1 sur 11' in g.inner_text('a.couloir[data-etape=marche]'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
+    g.click('[data-case=em1]'); g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None
+    g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_em1'] == '' and cr['c_bm1'] == '' and cr['c_fo7'] == '')
+    aller('accueil'); att('0 sur 79')
+    # Où on en est : la première étape pas finie, ses prochains points, ses questions et démarches
+    t = g.inner_text('.avancer'); ok('où on en est : étape 1, sa question, les prochains points', 'Vous en êtes à Étape 1 – Mon idée et moi' in t and 'Je sais ce que je vends' in t and 'Écrire l’idée en quelques lignes' in t and 'Ensuite : 2. L’étude de marché' in t)
+    g.evaluate("BASE.modifie('reglages', 'creation', {r_av1: 'Des ateliers pour les entreprises.', r_av4: 'Réponse d’avant'}).then(() => BASE.modifie('demarches', 'dem005', {crea: 'avant'}))"); g.wait_for_timeout(100)
+    t = g.inner_text('.avancer'); ok('où on en est : point déjà répondu à cocher, démarche de l’étape', '1 point a déjà une réponse sans être coché' in t and '1 démarche à finir' in t and docs('demarches')['demarches/dem005']['nom'] in t)
+    g.click('.avancer [data-va=demarches]'); g.wait_for_selector('#fFiche'); ok('où on en est : la démarche s’ouvre d’un clic', g.input_value('[name=nom]') == docs('demarches')['demarches/dem005']['nom']); g.click('#fermer')
+    g.click('.avancer a[data-etape=avant]'); att('Les étapes de la création'); ok('où on en est : un point mène à son étape ouverte', g.evaluate("document.querySelector('#etape-avant').open"))
+    ok('réponse d’un point retiré du guide : gardée en bas de l’étape', 'Réponses à des points retirés du guide' in g.inner_text('#etape-avant') and 'Réponse d’avant' in g.inner_text('#etape-avant'))
+    g.evaluate("BASE.modifie('demarches', 'dem006', {crea: 'bmc'})"); g.wait_for_timeout(80); g.click('#etape-marche summary')
+    ok('ancienne étape « Le BMC » : la fiche va dans l’étude de marché', g.locator('#etape-marche .lies [data-coche=dem006]').count() == 1)
+    g.evaluate("BASE.modifie('reglages', 'creation', {r_av1: '', r_av4: ''}).then(() => BASE.modifie('demarches', 'dem005', {crea: ''})).then(() => BASE.modifie('demarches', 'dem006', {crea: ''}))"); g.wait_for_timeout(80); aller('accueil'); att('0 sur 79')
     # Une question rangée dans une étape : ajoutée depuis l'étape, visible dans l'étape et filtrable dans Questions
-    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
-    g.click('#etape-bmc [data-ajoute=questions]'); g.wait_for_selector('#fFiche'); ok('nouvelle question : étape déjà cochée', g.is_checked('#fFiche input[name=crea][value=bmc]') and not g.is_checked('#fFiche input[name=crea][value=marche]'))
-    g.fill('#fFiche [name=nom]', 'Qui fait les crêpes ?'); g.click('#fFiche .fiche-pied .plein'); att('Qui fait les crêpes ?', '#etape-bmc .lies')
-    qc = [v for v in docs('questions').values() if v['nom'] == 'Qui fait les crêpes ?']; ok('question enregistrée avec son étape, ouverte', len(qc) == 1 and qc[0]['crea'] == 'bmc' and qc[0]['statut'] == 'Ouverte')
-    aller('questions'); g.select_option('#fCrea', 'bmc'); g.wait_for_timeout(80); ok('filtre par étape : seule la question du BMC', g.locator('#lignes .ligne').count() == 1 and '1. Le BMC' in g.inner_text('#lignes'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
+    g.click('#etape-marche [data-ajoute=questions]'); g.wait_for_selector('#fFiche'); ok('nouvelle question : étape déjà cochée', g.is_checked('#fFiche input[name=crea][value=marche]') and not g.is_checked('#fFiche input[name=crea][value=avant]') and not g.query_selector('#fFiche input[name=crea][value=bmc]'))
+    g.fill('#fFiche [name=nom]', 'Qui fait les crêpes ?'); g.click('#fFiche .fiche-pied .plein'); att('Qui fait les crêpes ?', '#etape-marche .lies')
+    qc = [v for v in docs('questions').values() if v['nom'] == 'Qui fait les crêpes ?']; ok('question enregistrée avec son étape, ouverte', len(qc) == 1 and qc[0]['crea'] == 'marche' and qc[0]['statut'] == 'Ouverte')
+    aller('questions'); g.select_option('#fCrea', 'marche'); g.wait_for_timeout(80); ok('filtre par étape : seule la question de l’étude de marché', g.locator('#lignes .ligne').count() == 1 and '2. L’étude de marché' in g.inner_text('#lignes'))
     g.select_option('#fCrea', '-'); g.wait_for_timeout(80); ok('filtre « Général » : les 23 autres', g.locator('#lignes .ligne').count() == 23); g.select_option('#fCrea', '')
     aller('demarches'); g.click('[data-ouvre=dem010]'); g.check('#fFiche input[name=crea][value=statut]', force=True); g.check('#fFiche input[name=crea][value=financement]', force=True); g.click('#fFiche .fiche-pied .plein'); g.wait_for_timeout(80)
-    ok('démarche rangée dans deux étapes', docs('demarches')['demarches/dem010']['crea'] == 'statut financement' and '4. Le statut juridique' in g.inner_text('#lignes') and '5. Le financement' in g.inner_text('#lignes'))
+    ok('démarche rangée dans deux étapes', docs('demarches')['demarches/dem010']['crea'] == 'financement statut' and '6. Le statut juridique' in g.inner_text('#lignes') and '5. Le financement' in g.inner_text('#lignes'))
     aller('creation'); att('Les étapes de la création'); g.click('#etape-statut summary'); g.click('#etape-financement summary'); ok('la démarche apparaît dans ses deux étapes', g.locator('#etape-statut .lies [data-coche=dem010]').count() == 1 and g.locator('#etape-financement .lies [data-coche=dem010]').count() == 1)
     st0 = docs('demarches')['demarches/dem010']['statut']
     g.click('#etape-statut [data-coche=dem010]'); g.wait_for_timeout(80); ok('et se coche depuis l’étape', docs('demarches')['demarches/dem010']['statut'] == 'Fait')
     # Notre réponse sous chaque case, puis le PDF de l'étape
-    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
     g.fill('[data-rep=bm1]', 'Les familles du quartier.\nEt les écoles.'); g.locator('[data-rep=bm1]').blur(); g.wait_for_timeout(120)
     cr = docs('reglages')['reglages/creation']; ok('réponse enregistrée en quittant la case', cr.get('r_bm1') == 'Les familles du quartier.\nEt les écoles.' and cr.get('w_bm1') == 'Alix')
     g.fill('[data-rep=bm2]', 'Des ateliers'); g.wait_for_timeout(1800); ok('réponse enregistrée toute seule après 1,5 s', docs('reglages')['reglages/creation'].get('r_bm2') == 'Des ateliers')
     g.locator('[data-rep=bm2]').blur(); g.wait_for_timeout(80)
-    g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-pdf=bmc]')
-    t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', '1. Le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and '2. L’étude de marché' not in t)
-    g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 9 étapes', all(e in t for e in ('Avant : l’idée', '6. Les formalités', 'Après la création')))
+    g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-pdf=marche]')
+    t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', 'Étape 2 – L’étude de marché', 'Outil : le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and 'Étape 3 – Le prévisionnel' not in t and 'Case 3 – Les canaux' not in t)
+    g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 7 étapes et « Après »', all(e in t for e in ('Étape 1 – Mon idée et moi', 'Étape 7 – Les formalités', 'Après : démarrer l’entreprise')))
     # Ranger d'après un fichier : seule l'étape change
     rg = pathlib.Path(sys.argv[1]).parent / 'rangement-essai.json'
     info1 = sorted(docs('bibliotheque'))[0].split('/')[1]
@@ -90,8 +102,8 @@ with sync_playwright() as p:
     ok('rangement : info et outil rangés, étape inconnue refusée', docs('bibliotheque')[f'bibliotheque/{info1}']['crea'] == 'statut' and docs('reglages')['reglages/outils']['e_creneaux'] == 'previsionnel' and not docs('demarches')['demarches/dem002'].get('crea'))
     aller('creation'); att('Les étapes de la création'); g.click('#etape-previsionnel summary'); ok('l’outil apparaît dans son étape', g.locator('#etape-previsionnel .lies a[href="#creneaux"]').count() == 1)
     aller('brouillons'); att('Nos outils'); ok('carte de l’outil : ses étapes', '3. Le prévisionnel' in g.inner_text('#cartesOutils'))
-    g.click('[data-etapes=bmc]'); g.wait_for_selector('#fRanger'); ok('BMC rangé dans « 1. Le BMC » sans rien faire', g.is_checked('#fRanger input[value=bmc]'))
-    g.check('#fRanger input[value=bp]', force=True); g.click('#fRanger .plein'); g.wait_for_timeout(80); ok('outil rangé à la main', docs('reglages')['reglages/outils']['e_bmc'] == 'bmc bp')
+    g.click('[data-etapes=bmc]'); g.wait_for_selector('#fRanger'); ok('BMC rangé dans « 2. L’étude de marché » sans rien faire', g.is_checked('#fRanger input[value=marche]'))
+    g.check('#fRanger input[value=bp]', force=True); g.click('#fRanger .plein'); g.wait_for_timeout(80); ok('outil rangé à la main', docs('reglages')['reglages/outils']['e_bmc'] == 'marche bp')
     g.evaluate(f"BASE.modifie('demarches', 'dem001', {{crea: ''}}).then(() => BASE.modifie('bibliotheque', '{info1}', {{crea: ''}}))"); rg.unlink()
     for qid, v in docs('questions').items():
         if v['nom'] == 'Qui fait les crêpes ?': g.evaluate(f"BASE.supprime('questions', '{qid.split('/')[1]}')")
@@ -179,21 +191,24 @@ with sync_playwright() as p:
     g.click('#ajouter'); g.fill('[name=nom]', 'Courte'); g.fill('[name=quiFait]', 'Alix\nVérifier le budget'); g.click('button[value=trier]'); g.wait_for_selector('#fTri'); g.click('#creer'); att('1 fiche ajoutée'); g.wait_for_timeout(50); g.click('#avis button'); att('Fiches retirées'); g.wait_for_timeout(50); ok('annuler retire les fiches', len(docs('demarches')) == avant['demarches'] + 7)
     # Une réunion rangée par étape : une partie de synthèse par étape cochée, les fiches prennent les étapes
     g.click('#ajouter'); g.fill('[name=nom]', 'Par étapes'); ok('réunion : pas de partie d’étape avant de cocher', g.locator('.syn-etape:not([hidden])').count() == 0)
-    g.check('#fReunion input[name=crea][value=bmc]', force=True); g.check('#fReunion input[name=crea][value=marche]', force=True)
+    g.check('#fReunion input[name=crea][value=marche]', force=True); g.check('#fReunion input[name=crea][value=statut]', force=True)
     ok('réunion : une partie de synthèse par étape cochée', g.locator('.syn-etape:not([hidden])').count() == 2)
-    g.fill('[name=syn_bmc]', 'Les PME sont la cible. Faut-il viser aussi les mairies ?'); g.fill('[name=quiFait]', 'Alix\nAppeler deux RH')
+    g.fill('[name=syn_marche]', 'Les PME sont la cible. Faut-il viser aussi les mairies ?'); g.fill('[name=quiFait]', 'Alix\nAppeler deux RH')
     g.click('button[value=trier]'); g.wait_for_selector('#fTri')
-    ok('tri : la question de l’étape BMC n’a que cette étape', g.locator('.tri', has_text='mairies').locator('input[name=crea]:checked').evaluate_all('l => l.map(i => i.value)') == ['bmc'])
+    ok('tri : la question de l’étude de marché n’a que cette étape', g.locator('.tri', has_text='mairies').locator('input[name=crea]:checked').evaluate_all('l => l.map(i => i.value)') == ['marche'])
     ok('tri : plusieurs étapes abordées, la tâche n’en a aucune d’office', g.locator('.tri', has_text='Appeler deux RH').locator('input[name=crea]:checked').count() == 0)
     g.locator('.tri', has_text='Appeler deux RH').locator('input[name=crea][value=marche]').check(force=True)
     g.click('#creer'); att('fiches ajoutées'); g.wait_for_timeout(80)
-    ok('fiches créées dans leurs étapes', any(v.get('crea') == 'bmc' and 'mairies' in v['nom'] for v in docs('questions').values()) and any(v.get('crea') == 'marche' and 'RH' in v['nom'] for v in docs('demarches').values()))
-    rp = next(v for k, v in docs('reglages').items() if v.get('nom') == 'Par étapes'); ok('réunion : étapes, synthèse par étape et avancement gardés', rp['etapes'] == 'bmc marche' and rp['syn_bmc'].startswith('Les PME') and len(rp['avancement']) == 9)
-    t = g.inner_text('#listeR'); ok('liste : étapes abordées', 'Étapes abordées :' in t and '1. Le BMC' in t)
+    ok('fiches créées dans leurs étapes', any(v.get('crea') == 'marche' and 'mairies' in v['nom'] for v in docs('questions').values()) and any(v.get('crea') == 'marche' and 'RH' in v['nom'] for v in docs('demarches').values()))
+    rp = next(v for k, v in docs('reglages').items() if v.get('nom') == 'Par étapes'); ok('réunion : étapes, synthèse par étape et avancement gardés', rp['etapes'] == 'marche statut' and rp['syn_marche'].startswith('Les PME') and len(rp['avancement']) == 8)
+    t = g.inner_text('#listeR'); ok('liste : étapes abordées', 'Étapes abordées :' in t and '2. L’étude de marché' in t)
     g.locator('#listeR .ligne', has_text='Par étapes').locator('[data-imprimer]').click(); t = g.evaluate('window.imprime') or ''
-    ok('compte rendu : synthèse par étape et avancement', all(x in t for x in ('Étapes abordées : 1. Le BMC, 2. L’étude de marché', '1. Le BMC : décrire le projet en 9 cases', 'Les PME sont la cible.', '5. Où on en est dans la création')))
-    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
-    ok('étape : la réunion et ce qu’elle en a dit', 'Par étapes' in g.inner_text('#etape-bmc .lies') and 'Les PME sont la cible.' in g.inner_text('#etape-bmc .lies'))
+    ok('compte rendu : synthèse par étape et avancement', all(x in t for x in ('Étapes abordées : 2. L’étude de marché, 6. Le statut juridique', 'Étape 2 – L’étude de marché', 'Les PME sont la cible.', '5. Où on en est dans la création')))
+    g.evaluate("BASE.ecris('reglages', 'reunion-ancienne', {genre: 'reunion', nom: 'Ancienne réunion', date: '2026-12-01', etapes: 'bmc', syn_bmc: 'Synthèse de l’ancienne étape BMC', crees: []})"); g.wait_for_timeout(80)
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
+    ok('étape : la réunion et ce qu’elle en a dit', 'Par étapes' in g.inner_text('#etape-marche .lies') and 'Les PME sont la cible.' in g.inner_text('#etape-marche .lies'))
+    ok('ancienne réunion sur « Le BMC » : dans l’étude de marché, avec sa synthèse', 'Ancienne réunion' in g.inner_text('#etape-marche .lies') and 'Synthèse de l’ancienne étape BMC' in g.inner_text('#etape-marche .lies'))
+    g.evaluate("BASE.supprime('reglages', 'reunion-ancienne')"); g.wait_for_timeout(60)
     aller('reunions'); att('Par étapes')
     g.click('#ajouter'); g.fill('[name=nom]', 'Une étape'); g.check('#fReunion input[name=crea][value=statut]', force=True); g.fill('[name=questions]', 'SAS ou SARL ?')
     g.click('button[value=trier]'); g.wait_for_selector('#fTri'); ok('tri : une seule étape abordée, cochée d’office', g.locator('.tri', has_text='SAS ou SARL').locator('input[name=crea]:checked').evaluate_all('l => l.map(i => i.value)') == ['statut'])
@@ -214,9 +229,9 @@ with sync_playwright() as p:
     aller('brouillons'); ok('carte du BMC à jour', '2 blocs remplis sur 9' in g.inner_text('#cartesOutils'))
     # Les idées du BMC sous les cases du guide : retenues si quelqu'un est d'accord et personne pas d'accord
     aller('bmc'); g.wait_for_selector('.cases-bmc'); g.locator('[data-bloc=b1] li', has_text='PME de bureaux').locator('[data-v=oui]').click(); g.wait_for_timeout(80)
-    aller('creation'); att('Les étapes de la création'); g.click('#etape-bmc summary') if not g.evaluate("document.querySelector('#etape-bmc').open") else None
-    t = g.inner_text('#etape-bmc li:has([data-rep=bm1]) .depuis-outil'); ok('case 1 : idée retenue et idée en discussion du BMC', t.index('Retenu') < t.index('PME de bureaux') < t.index('En discussion') < t.index('<i>Ateliers</i>') and 'pas encore d’avis' in t)
-    ok('case 2 : rien encore dans le BMC', 'Rien encore dans notre BMC' in g.inner_text('#etape-bmc li:has([data-rep=bm2])'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
+    t = g.inner_text('#etape-marche li:has([data-rep=bm1]) .depuis-outil'); ok('case 1 : idée retenue et idée en discussion du BMC', t.index('Retenu') < t.index('PME de bureaux') < t.index('En discussion') < t.index('<i>Ateliers</i>') and 'pas encore d’avis' in t)
+    ok('case 2 : rien encore dans le BMC', 'Rien encore dans notre BMC' in g.inner_text('#etape-marche li:has([data-rep=bm2])'))
     g.click('[data-reprendre=bm1]'); att('1 idée ajoutée'); ok('idée retenue ajoutée à la réponse, sans effacer', docs('reglages')['reglages/creation']['r_bm1'] == 'Les familles du quartier.\nEt les écoles.\n- PME de bureaux')
     g.click('[data-reprendre=bm1]'); att('déjà dans la réponse'); ok('pas de doublon', docs('reglages')['reglages/creation']['r_bm1'].count('PME de bureaux') == 1)
     aller('questions'); ok('questions rangées par étape de la création', 'Général (sans étape)' in g.inner_text('#lignes') and 'Thème' not in g.inner_text('#lignes'))
@@ -313,7 +328,7 @@ with sync_playwright() as p:
     aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
     ok('le fichier apparaît dans son étape', g.locator('#etape-marche .lies [data-prendre]', has_text='glisse.txt').count() == 1)
     if reu:
-        aller('reunions'); att('Relier un fichier'); t = g.inner_text('#listeR'); ok('la réunion montre son fichier et ses étapes, dans l’ordre', 'glisse.txt' in t and 'Étapes abordées :' in t and t.index('1. Le BMC') < t.index('Après la création'))
+        aller('reunions'); att('Relier un fichier'); t = g.inner_text('#listeR'); ok('la réunion montre son fichier et ses étapes, dans l’ordre', 'glisse.txt' in t and 'Étapes abordées :' in t and t.index('2. L’étude de marché') < t.index('Après : démarrer'))
         g.click(f'[data-relier="{reu[0]}"]'); g.wait_for_selector('#fRelier'); ok('relier : le fichier déjà relié est grisé', g.evaluate('id => [...document.querySelectorAll("#fRelier option")].find(o => o.value === id).disabled', gl)); g.click('#fRelier #fermer')
     g.evaluate(f"BASE.modifie('fichiers', '{gl}', {{crea: '', reunion: ''}}).then(() => BASE.modifie('demarches', 'dem003', {{crea: ''}})).then(() => BASE.supprime('reglages', 'reunion-essai'))"); g.wait_for_timeout(60); aller('fichiers'); att('glisse.txt', '#listeF')
     # nouvelle version d'un fichier, retour à celle d'avant, nouveau nom
