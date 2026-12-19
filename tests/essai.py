@@ -259,6 +259,30 @@ with sync_playwright() as p:
     g.set_input_files('#choix', {'name': 'gros.zip', 'mimeType': 'application/zip', 'buffer': b'0' * (10 * 1024 * 1024 + 1)}); att('dépasse 10 Mo'); ok('fichier trop gros refusé avec une solution', len(docs('fichiers')) == 1)
     g.evaluate("""()=>{const t=new DataTransfer();t.items.add(new File(['abc'],'glisse.txt',{type:'text/plain'}));document.querySelector('#depot').dispatchEvent(new DragEvent('drop',{dataTransfer:t,bubbles:true,cancelable:true}))}"""); att('glisse.txt', '#listeF'); ok('fichier glissé', len(docs('fichiers')) == 2)
     g.click('[data-note]'); att('Note de test'); ok('note sur un fichier', True)
+    # voir un fichier dans l'appli, sans le télécharger
+    def petit_pdf(pages):
+        objs = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [%s] /Count %d >>' % (b' '.join(b'%d 0 R' % (3 + 2 * i) for i in range(pages)), pages)]
+        for i in range(pages):
+            flux = b'BT /F1 24 Tf 72 700 Td (Page %d) Tj ET' % (i + 1)
+            objs += [b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R >> >> >>' % (4 + 2 * i, 3 + 2 * pages), b'<< /Length %d >>\nstream\n%s\nendstream' % (len(flux), flux)]
+        objs.append(b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+        out, pos = b'%PDF-1.4\n', []
+        for i, o in enumerate(objs): pos.append(len(out)); out += b'%d 0 obj\n%s\nendobj\n' % (i + 1, o)
+        x = len(out); out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1) + b''.join(b'%010d 00000 n \n' % q for q in pos)
+        return out + b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objs) + 1, x)
+    g.set_input_files('#choix', {'name': 'deux pages.pdf', 'mimeType': 'application/pdf', 'buffer': petit_pdf(2)}); att('deux pages.pdf', '#listeF')
+    vp = g.locator('#listeF .ligne', has_text='deux pages.pdf').locator('[data-voir]').first.get_attribute('data-voir')
+    g.click(f'#listeF .ligne:has-text("deux pages.pdf") button.lien[data-voir]'); g.wait_for_function("document.querySelectorAll('#vue img.vue-page').length===2", timeout=15000)
+    ok('voir un PDF : ses 2 pages s’affichent dans l’appli', '2 pages' in g.inner_text('#vue') and g.evaluate("[...document.querySelectorAll('#vue img')].every(i=>i.complete&&i.naturalWidth>0)"))
+    g.click('#fVoir #fermer'); g.wait_for_timeout(60)
+    g.evaluate("id=>{const f=JSON.parse(JSON.parse(localStorage.faux).docs['fichiers/'+id]);f.id=id;return BASE.supprimeFichier(f)}", vp); g.wait_for_timeout(100)
+    g.click('#listeF .ligne:has-text("glisse.txt") button.corps'); g.wait_for_selector('#vue pre'); ok('voir un texte : un clic sur le nom', g.inner_text('#vue pre') == 'abc'); g.click('#fVoir #fermer')
+    g.click('#listeF .ligne:has-text("essai été.pdf") button.lien[data-voir]'); att('ne peut pas s’afficher', '#vue'); ok('PDF abîmé : message clair, téléchargement proposé', g.is_visible('#vuePrendre')); g.click('#fVoir #fermer')
+    g.set_input_files('#choix', {'name': 'budget.xlsx', 'mimeType': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'buffer': b'xlsx'}); att('budget.xlsx', '#listeF')
+    lx = g.locator('#listeF .ligne', has_text='budget.xlsx')
+    with g.expect_download() as dl: lx.locator('button.corps').click()
+    ok('Excel, Word… : pas de « Voir », un clic sur le nom le télécharge', lx.locator('button.lien[data-voir]').count() == 0 and dl.value.suggested_filename == 'budget.xlsx')
+    g.evaluate("id=>{const f=JSON.parse(JSON.parse(localStorage.faux).docs['fichiers/'+id]);f.id=id;return BASE.supprimeFichier(f)}", lx.locator('[data-prendre]').get_attribute('data-prendre')); g.wait_for_timeout(100)
     # Ranger un fichier : étapes et réunion ; il reste dans Fichiers
     g.evaluate("BASE.ecris('reglages', 'reunion-essai', {genre: 'reunion', nom: 'Réunion d’essai', date: '2027-01-10', crees: [{o: 'demarches', id: 'dem003', texte: 'x'}]})")
     g.evaluate("BASE.modifie('demarches', 'dem003', {crea: 'apres bmc'})"); g.wait_for_timeout(60); reu = ['reunion-essai']

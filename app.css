@@ -355,3 +355,10 @@ a.etiquette-crea:hover { text-decoration: underline; }
 #fNouveautes h3 { font-size: 16px; margin-bottom: 6px; }
 .fiche-tete button { flex: none; }
 .nouveautes-moi { border-left: 4px solid var(--alerte); padding-left: 12px; }
+
+/* Voir un fichier */
+dialog.large { width: min(1000px, 100%); }
+dialog.large form { height: 94dvh; }
+dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; }
+.vue-page { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+.vue-texte { margin: 0; padding: 14px; background: #fff; white-space: pre-wrap; font-size: 14px; }

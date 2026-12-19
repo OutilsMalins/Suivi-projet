@@ -556,7 +556,7 @@ function pageCreation() {
   $('#pdfTout').onclick = () => imprimerCreation(CREATION);
   p.querySelectorAll('[data-pdf]').forEach(b => { b.onclick = () => imprimerCreation(CREATION.filter(e => e.k === b.dataset.pdf)); });
   p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
-  p.querySelectorAll('.lies [data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) prendre(f); }; });
+  p.querySelectorAll('.lies [data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) voirOuPrendre(f); }; });
   if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
 }
 
@@ -1082,7 +1082,7 @@ function listeReunions() {
   z.querySelectorAll('[data-reunion]').forEach(b => { b.onclick = () => ouvrirReunion(trouve(b.dataset.reunion)); });
   z.querySelectorAll('[data-trier]').forEach(b => { b.onclick = () => ouvrirTri(trouve(b.dataset.trier)); });
   z.querySelectorAll('[data-relier]').forEach(b => { b.onclick = () => relierFichier(trouve(b.dataset.relier)); });
-  z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) prendre(f); }; });
+  z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) voirOuPrendre(f); }; });
   z.querySelectorAll('[data-etape]').forEach(a => { a.onclick = () => { etat.etapeVisee = a.dataset.etape; }; });
   z.querySelectorAll('[data-imprimer]').forEach(b => { b.onclick = () => imprimerReunion(trouve(b.dataset.imprimer)); });
   z.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { const x = D(b.dataset.va).find(y => y.id === b.dataset.id); if (x) ouvrir(b.dataset.va, x); }; });
@@ -1714,15 +1714,16 @@ function listeFichiers() {
       <ul class="lignes">${jetes.map(f => `<li class="ligne"><div class="corps"><b>${ech(f.nom)}</b>
         <span class="infos"><span>${taille(f.taille)}</span><span>Supprimé par ${ech(f.corbeille.par)}, ${quand(f.corbeille.le)}</span></span></div>
         <p class="actions"><button class="lien" data-remettre="${ech(f.id)}">Remettre</button><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien danger" data-effacer="${ech(f.id)}">Supprimer pour de bon</button></p></li>`).join('')}</ul></details>` : '';
-  z.innerHTML = (l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-prendre="${ech(f.id)}"><b>${ech(f.nom)}</b>
+  z.innerHTML = (l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-voir="${ech(f.id)}"><b>${ech(f.nom)}</b>
       <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span>${etiquetteCrea(f.crea)}${nomReunion(f.reunion) ? `<span class="etiquette-crea">Réunion : ${ech(nomReunion(f.reunion))}</span>` : ''}</span></button>
       ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
-      <p class="actions"><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-ranger="${ech(f.id)}">Ranger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
+      <p class="actions">${genreVue(f) ? `<button class="lien" data-voir="${ech(f.id)}">Voir</button>` : ''}<button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-ranger="${ech(f.id)}">Ranger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
       ${place}`
     : `<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>${jetes.length ? place : ''}`) + corbeille;
   const trouve = id => tout.find(f => f.id === id);
   const cb = $('#corbeille'); if (cb) cb.ontoggle = () => { etat.corbeilleOuverte = cb.open; };
   z.querySelectorAll('[data-prendre]').forEach(b => { b.onclick = () => prendre(trouve(b.dataset.prendre)); });
+  z.querySelectorAll('[data-voir]').forEach(b => { b.onclick = () => voirOuPrendre(trouve(b.dataset.voir)); });
   z.querySelectorAll('[data-ranger]').forEach(b => { b.onclick = () => { const f = trouve(b.dataset.ranger);
     rangerDans(f.nom, f.crea, f.reunion || '', (crea, reunion) => enregistre(B.modifie('fichiers', f.id, { crea, reunion }), 'Rangé.')); }; });
   z.querySelectorAll('[data-remplacer]').forEach(b => { b.onclick = () => {
@@ -1752,6 +1753,60 @@ function listeFichiers() {
     const f = trouve(b.dataset.effacer);
     if (confirm(`Supprimer « ${f.nom} » pour de bon ? On ne pourra plus le récupérer.`)) enregistre(B.supprimeFichier(f), 'Fichier supprimé pour de bon.');
   }; });
+}
+/* Voir un fichier dans l'appli, sans le télécharger : PDF, images et textes. Les autres (Word, Excel…) se téléchargent. */
+// Les PDF sont dessinés par pdf.js (lib/pdfjs-…), chargé seulement à ce moment-là : il marche aussi sur iPhone et Android.
+const PDFJS = 'lib/pdfjs-4.10.38/';
+function genreVue(f) {
+  const t = String(f.type || '').toLowerCase(), e = String(f.nom || '').split('.').pop().toLowerCase();
+  if (t === 'application/pdf' || e === 'pdf') return 'pdf';
+  if (/^image\/(png|jpeg|gif|webp|bmp|avif)$/.test(t) || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif'].includes(e)) return 'image';
+  if (/^text\/(plain|csv|markdown)$/.test(t) || ['txt', 'csv', 'md'].includes(e)) return 'texte';
+  return '';
+}
+const voirOuPrendre = f => genreVue(f) ? voir(f) : prendre(f);
+async function voir(f) {
+  const g = genreVue(f); if (!g) return prendre(f);
+  fiche.innerHTML = `<form method="dialog" id="fVoir"><div class="fiche-tete"><h2>${ech(f.nom)}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
+    <div class="fiche-corps" id="vue"><p class="attente">Chargement…</p></div>
+    <div class="fiche-pied"><span></span><button type="button" class="plein" id="vuePrendre">Télécharger</button></div></form>`;
+  const urls = [], vue = { fini: false };
+  const fin = () => { vue.fini = true; urls.forEach(u => URL.revokeObjectURL(u)); if (vue.doc) vue.doc.destroy(); };
+  fiche.addEventListener('close', fin, { once: true });
+  $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
+  $('#vuePrendre').onclick = () => prendre(f);
+  fiche.classList.add('large'); fiche.addEventListener('close', () => fiche.classList.remove('large'), { once: true });
+  fiche.showModal();
+  const z = $('#vue');
+  try {
+    const blob = await B.lisFichier(f, p => { if (!vue.fini && f.morceaux > 1) $('.attente', z).textContent = `Chargement… ${Math.round(p * 100)} %`; });
+    if (vue.fini) return;
+    if (g === 'image') { urls.push(URL.createObjectURL(blob)); z.innerHTML = `<img class="vue-page" src="${urls[0]}" alt="${ech(f.nom)}">`; }
+    else if (g === 'texte') { z.innerHTML = '<pre class="vue-texte"></pre>'; $('pre', z).textContent = await blob.text(); }
+    else await pagesPdf(blob, z, vue, urls);
+  } catch (e) {
+    if (!vue.fini) z.innerHTML = `<p class="erreur">Ce fichier ne peut pas s’afficher ici${e && e.name === 'InvalidPDFException' ? ' : il est peut-être abîmé' : ''}. Téléchargez-le pour l’ouvrir.</p>`;
+  }
+}
+// Chaque page est dessinée puis gardée en image : la mémoire du téléphone ne garde pas toutes les pages dessinées.
+async function pagesPdf(blob, z, vue, urls) {
+  const pdfjs = await import('./' + PDFJS + 'pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+  const doc = vue.doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+  if (vue.fini) return;
+  z.innerHTML = `<p class="petit">${pluriel(doc.numPages, 'page', 'pages')}</p>`;
+  const toile = document.createElement('canvas'), largeur = Math.max(280, z.clientWidth - 36), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  for (let i = 1; i <= doc.numPages && !vue.fini; i++) {
+    const page = await doc.getPage(i), v = page.getViewport({ scale: largeur / page.getViewport({ scale: 1 }).width * dpr });
+    toile.width = Math.floor(v.width); toile.height = Math.floor(v.height);
+    await page.render({ canvasContext: toile.getContext('2d'), viewport: v }).promise;
+    const image = await new Promise(ok => toile.toBlob(ok, 'image/png'));
+    if (vue.fini) return;
+    urls.push(URL.createObjectURL(image));
+    z.insertAdjacentHTML('beforeend', `<img class="vue-page" src="${urls[urls.length - 1]}" alt="Page ${i}">`);
+    page.cleanup();
+  }
+  toile.width = toile.height = 0;
 }
 async function prendre(f) {
   dire('Téléchargement…');

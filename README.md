@@ -25,6 +25,7 @@ La page est hébergée par GitHub Pages. Les comptes, les données et les fichie
 | `firestore.rules` | qui a le droit de lire et d'écrire (à publier dans la console) |
 | `lib/` | bibliothèque Firebase 13.5.1 |
 | `lib/jspdf.umd.min.js` | jsPDF 4.2.1 (licence MIT), chargé seulement à l'export d'un tableau en PDF |
+| `lib/pdfjs-4.10.38/` | pdf.js 4.10.38, version « legacy » (licence Apache 2.0), chargé seulement pour voir un PDF |
 | `outils/` | aperçu en un seul fichier, sans compte |
 | `outils/version.py` | à lancer avant chaque envoi : oblige les navigateurs à prendre les nouveaux fichiers |
 | `tests/essai.py` | essai complet avec une imitation de Firebase (Playwright) |
@@ -74,6 +75,7 @@ L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
 - Pas de notification quand l'appli est fermée (il faudrait un serveur payant). Les nouveautés s'affichent à l'ouverture, et un message apparaît si l'appli est ouverte.
 - Fichiers supprimés : ils restent 30 jours dans la corbeille de l'onglet Fichiers.
+- Voir un fichier sans le télécharger : PDF, images (PNG, JPG, GIF, WebP…) et textes (TXT, CSV). Un clic sur le nom l'ouvre dans l'appli. Word, Excel et les autres se téléchargent : les afficher demanderait d'envoyer le fichier à un service extérieur.
 - Copie de secours : réservée au créateur. La copie automatique marche sur ordinateur avec Chrome ou Edge, seulement quand l'appli est ouverte ; le dossier choisi est retenu par le navigateur de cet ordinateur.
 - L'appli n'envoie pas l'invitation elle-même : elle prépare le message.
 - Les règles d'accès ont été vérifiées pour leur écriture, pas encore sur un vrai projet Firebase.
