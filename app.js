@@ -253,6 +253,7 @@ function demarrer() {
       if (m) etat.moi = m;
     }
     actualiser(c);
+    if (c === 'fichiers' && etat.vueNotes) etat.vueNotes();
     nouveautes(); signalerPourMoi(c);
     copieAuto();
   }, e => {
@@ -636,7 +637,7 @@ function changements(depuis = Date.now() - 7 * 864e5) {
     const c = f.corbeille;
     if (c && c.le > depuis && c.par !== moi) l.push({ le: c.le, par: c.par, verbe: 'a mis à la corbeille', nom: f.nom, o: 'fichiers' });
     else if (!c && f.le > depuis && f.par && f.par !== moi) l.push({ le: f.le, par: f.par, verbe: f.avant ? 'a remplacé' : 'a envoyé', nom: f.nom, o: 'fichiers' });
-    if (!c && f.noteLe > depuis && f.notePar && f.notePar !== moi) l.push({ le: f.noteLe, par: f.notePar, verbe: f.note ? 'a écrit une note sur' : 'a effacé une note sur', nom: f.nom, o: 'fichiers' });
+    if (!c) notesDe(f).forEach(n => { const le = n.modifLe || n.le; if (le > depuis && n.par && n.par !== moi) l.push({ le, par: n.par, verbe: n.modifLe ? 'a modifié une note sur' : 'a écrit une note sur', nom: f.nom, o: 'fichiers' }); });
   });
   reunions().forEach(r => { if (deqqn(r)) l.push({ le: r.majLe, par: r.majPar, verbe: verbe(r), nom: r.nom + (r.date ? ' (' + dateFr(r.date) + ')' : ''), o: 'reunions' }); });
   D('reglages').forEach(x => { if (x.genre === 'idee' && deqqn(x)) l.push({ le: x.majLe, par: x.majPar, verbe: verbe(x), nom: x.nom, o: 'idees', tableau: x.tableau }); });
@@ -1725,8 +1726,8 @@ function listeFichiers() {
         <p class="actions"><button class="lien" data-remettre="${ech(f.id)}">Remettre</button><button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien danger" data-effacer="${ech(f.id)}">Supprimer pour de bon</button></p></li>`).join('')}</ul></details>` : '';
   z.innerHTML = (l.length ? `<ul class="lignes">${l.map(f => `<li class="ligne"><button class="corps" data-voir="${ech(f.id)}"><b>${ech(f.nom)}</b>
       <span class="infos"><span>${taille(f.taille)}</span><span>${f.avant ? 'Version de' : 'Envoyé par'} ${ech(f.par)}, ${quand(f.le)}</span>${etiquetteCrea(f.crea)}${nomReunion(f.reunion) ? `<span class="etiquette-crea">Réunion : ${ech(nomReunion(f.reunion))}</span>` : ''}</span></button>
-      ${f.note ? `<p class="note">${avecLiens(f.note)}</p>` : ''}
-      <p class="actions">${genreVue(f) ? `<button class="lien" data-voir="${ech(f.id)}">Visionner</button>` : ''}<button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-ranger="${ech(f.id)}">Ranger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${f.note ? 'Modifier la note' : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
+      ${notesDe(f).map(n => `<p class="note"><span class="note-t">${ech(n.par || 'Note')} :</span> ${avecLiens(n.texte)}</p>`).join('')}
+      <p class="actions">${genreVue(f) ? `<button class="lien" data-voir="${ech(f.id)}">Visionner</button>` : ''}<button class="lien" data-prendre="${ech(f.id)}">Télécharger</button><button class="lien" data-ranger="${ech(f.id)}">Ranger</button><button class="lien" data-remplacer="${ech(f.id)}">Remplacer</button>${f.avant ? `<button class="lien" data-avant="${ech(f.id)}">Remettre la version d’avant</button>` : ''}<button class="lien" data-renommer="${ech(f.id)}">Renommer</button><button class="lien" data-note="${ech(f.id)}">${notesDe(f).length ? `Notes (${notesDe(f).length})` : 'Ajouter une note'}</button><button class="lien danger" data-oter="${ech(f.id)}">Supprimer</button></p></li>`).join('')}</ul>
       ${place}`
     : `<p class="vide">Aucun fichier pour le moment. Ceux que vous envoyez sont visibles par toute l’équipe.</p>${jetes.length ? place : ''}`) + corbeille;
   const trouve = id => tout.find(f => f.id === id);
@@ -1748,10 +1749,7 @@ function listeFichiers() {
     const f = trouve(b.dataset.renommer), n = (prompt('Nouveau nom du fichier', f.nom) || '').trim(), e = extension(f.nom);
     if (n && n !== f.nom) enregistre(B.modifie('fichiers', f.id, { nom: n.toLowerCase().endsWith(e.toLowerCase()) ? n : n + e }), 'Fichier renommé.');
   }; });
-  z.querySelectorAll('[data-note]').forEach(b => { b.onclick = () => {
-    const f = trouve(b.dataset.note), n = prompt('À quoi sert ce fichier ?', f.note || '');
-    if (n !== null) enregistre(B.modifie('fichiers', f.id, { note: n.trim(), notePar: monNom(), noteLe: Date.now() }), 'Note enregistrée.');
-  }; });
+  z.querySelectorAll('[data-note]').forEach(b => { b.onclick = () => voir(trouve(b.dataset.note), true); });
   z.querySelectorAll('[data-oter]').forEach(b => { b.onclick = () => {
     const f = trouve(b.dataset.oter), jete = c => B.modifie('fichiers', f.id, { corbeille: c });
     enregistre(jete({ par: monNom(), le: Date.now() }));
@@ -1774,31 +1772,69 @@ function genreVue(f) {
   return '';
 }
 const voirOuPrendre = f => genreVue(f) ? voir(f) : prendre(f);
-async function voir(f) {
-  const g = genreVue(f); if (!g) return prendre(f);
+// Les notes d'un fichier : chacun ajoute les siennes (n_<id> = { texte, par, cle, le, modifLe }), et ne modifie ou ne supprime que les siennes.
+// L'ancienne note unique (note) s'affiche comme une note de plus, que tout le monde peut encore modifier, comme avant.
+const notesDe = f => Object.keys(f).filter(k => k.startsWith('n_') && f[k] && f[k].texte).map(k => Object.assign({}, f[k], { k }))
+  .concat(String(f.note || '').trim() ? [{ k: 'note', texte: f.note, par: f.notePar || '', le: f.noteLe || 0, ancienne: true }] : [])
+  .sort((a, b) => (a.le || 0) - (b.le || 0));
+const aMoi = n => n.ancienne || n.cle === cleAvis(etat.qui.mail);
+const enteteNote = n => `<span class="qui">${ech(n.par || 'Note')}</span>${n.le ? ', ' + new Date(n.le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : ''}${n.modifLe ? ' (modifiée)' : ''}`;
+function ecrisNote(f, n, texte) {
+  const maintenant = Date.now();
+  if (n && n.ancienne) return B.modifie('fichiers', f.id, { note: texte, notePar: monNom(), noteLe: maintenant });
+  if (n) { const v = Object.assign({}, n); delete v.k; return B.modifie('fichiers', f.id, { [n.k]: texte ? Object.assign(v, { texte, modifLe: maintenant }) : null }); }
+  return B.modifie('fichiers', f.id, { ['n_' + maintenant.toString(36) + Math.random().toString(36).slice(2, 6)]: { texte, par: monNom(), cle: cleAvis(etat.qui.mail), le: maintenant } });
+}
+// La fenêtre d'un fichier : on le visionne (PDF, image, texte) et on lit ou écrit les notes sans le quitter.
+// Un fichier qui ne s'affiche pas (Word, Excel…) s'ouvre ici pour ses notes seulement.
+async function voir(f, versNotes) {
+  const g = genreVue(f), id = f.id, actuel = () => D('fichiers').find(x => x.id === id) || f;
   fiche.innerHTML = `<form method="dialog" id="fVoir"><div class="fiche-tete"><h2>${ech(f.nom)}</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps" id="vue"><p class="attente">Chargement…</p></div>
-    <div class="vue-note" id="vueNote"${f.note ? '' : ' hidden'}><label>Note sur ce fichier<textarea id="noteTexte" rows="3" maxlength="2000" placeholder="À quoi sert ce fichier, ce qu’on en retient…">${ech(f.note || '')}</textarea></label><p class="petit" id="noteEtat" aria-live="polite"></p></div>
-    <div class="fiche-pied"><button type="button" class="lien" id="noteBouton">${f.note ? 'Cacher la note' : 'Ajouter une note'}</button><button type="button" class="plein" id="vuePrendre">Télécharger</button></div></form>`;
-  const urls = [], vue = { fini: false };
-  // La note s'écrit sans quitter le fichier ; elle s'enregistre toute seule, et à la fermeture.
-  const ta = $('#noteTexte'), etatN = $('#noteEtat'), zoneN = $('#vueNote'), boutonN = $('#noteBouton');
-  let derniere = String(f.note || '').trim(), minuN;
-  const garderNote = () => {
-    clearTimeout(minuN); const v = ta.value.trim(); if (v === derniere) return; derniere = v;
-    etatN.textContent = navigator.onLine ? 'Enregistrement…' : 'Pas de réseau : la note partira au retour de la connexion.';
-    B.modifie('fichiers', f.id, { note: v, notePar: monNom(), noteLe: Date.now() })
-      .then(() => { etatN.textContent = 'Note enregistrée.'; }, e => { derniere = null; etatN.textContent = messageErreur(e); dire(messageErreur(e)); });
+    <div class="fiche-corps" id="vue">${g ? '<p class="attente">Chargement…</p>' : '<p class="petit">Ce type de fichier ne s’affiche pas dans l’appli. Téléchargez-le pour l’ouvrir.</p>'}</div>
+    <div class="vue-note" id="vueNote"><h3>Notes</h3><ul class="notes" id="notesListe"></ul>
+      <label>Ajouter une note<textarea id="noteTexte" rows="2" maxlength="2000" placeholder="Ce que vous en retenez, une question…"></textarea></label>
+      <p class="note-actions"><span class="petit" id="noteEtat" aria-live="polite"></span><button type="button" class="bouton-clair" id="noteAjout">Ajouter la note</button></p></div>
+    <div class="fiche-pied"><button type="button" class="lien" id="noteBouton"${g ? '' : ' hidden'}></button><button type="button" class="plein" id="vuePrendre">Télécharger</button></div></form>`;
+  const urls = [], vue = { fini: false }, ta = $('#noteTexte'), etatN = $('#noteEtat'), zoneN = $('#vueNote'), boutonN = $('#noteBouton'), liste = $('#notesListe');
+  const suivre = (promesse, ok) => {
+    etatN.textContent = navigator.onLine ? 'Enregistrement…' : 'Pas de réseau : ça partira au retour de la connexion.';
+    promesse.then(() => { etatN.textContent = ok; }, e => { etatN.textContent = messageErreur(e); dire(messageErreur(e)); });
   };
-  ta.oninput = () => { clearTimeout(minuN); etatN.textContent = ''; minuN = setTimeout(garderNote, 1200); };
-  ta.onblur = garderNote;
-  boutonN.onclick = () => { zoneN.hidden = !zoneN.hidden; boutonN.textContent = zoneN.hidden ? (ta.value.trim() ? 'Voir la note' : 'Ajouter une note') : 'Cacher la note'; if (!zoneN.hidden) ta.focus(); else garderNote(); };
-  const fin = () => { garderNote(); vue.fini = true; urls.forEach(u => URL.revokeObjectURL(u)); if (vue.doc) vue.doc.destroy(); };
+  const nomBouton = () => { const n = notesDe(actuel()).length; boutonN.textContent = zoneN.hidden ? (n ? `Notes (${n})` : 'Ajouter une note') : 'Cacher les notes'; };
+  const dessiner = () => {
+    if (vue.fini || liste.querySelector('textarea')) return;   // une note en cours de modification n'est pas effacée
+    const l = notesDe(actuel());
+    liste.innerHTML = l.length ? l.map(n => `<li data-n="${ech(n.k)}"><p class="note-tete">${enteteNote(n)}</p><p class="note-texte">${avecLiens(n.texte)}</p>
+      ${aMoi(n) ? `<p class="actions"><button type="button" class="lien" data-modnote="${ech(n.k)}">Modifier</button><button type="button" class="lien danger" data-supnote="${ech(n.k)}">Supprimer</button></p>` : ''}</li>`).join('')
+      : '<li class="petit">Pas encore de note.</li>';
+    nomBouton();
+    liste.querySelectorAll('[data-supnote]').forEach(b => { b.onclick = () => {
+      const n = notesDe(actuel()).find(x => x.k === b.dataset.supnote);
+      if (n && confirm('Supprimer cette note ?')) suivre(ecrisNote(actuel(), n, ''), 'Note supprimée.');
+    }; });
+    liste.querySelectorAll('[data-modnote]').forEach(b => { b.onclick = () => {
+      const n = notesDe(actuel()).find(x => x.k === b.dataset.modnote), li = b.closest('li'); if (!n) return;
+      li.innerHTML = `<p class="note-tete">${enteteNote(n)}</p><textarea rows="3" maxlength="2000" aria-label="Modifier la note"></textarea>
+        <p class="actions"><button type="button" class="lien" data-garde>Enregistrer</button><button type="button" class="lien" data-annule>Annuler</button></p>`;
+      const t = $('textarea', li); t.value = n.texte; t.focus();
+      $('[data-annule]', li).onclick = () => { li.innerHTML = ''; dessiner(); };
+      $('[data-garde]', li).onclick = () => { const v = t.value.trim(); if (!v) return t.focus(); li.innerHTML = ''; if (v !== n.texte.trim()) suivre(ecrisNote(actuel(), n, v), 'Note modifiée.'); dessiner(); };
+    }; });
+  };
+  const ajouter = () => { const v = ta.value.trim(); if (!v) return; ta.value = ''; suivre(ecrisNote(actuel(), null, v), 'Note ajoutée.'); };
+  $('#noteAjout').onclick = () => { if (!ta.value.trim()) return ta.focus(); ajouter(); };
+  boutonN.onclick = () => { zoneN.hidden = !zoneN.hidden; nomBouton(); if (!zoneN.hidden) ta.focus(); };
+  zoneN.hidden = g && !versNotes && !notesDe(f).length;
+  etat.vueNotes = dessiner; dessiner();
+  // Une note tapée mais pas encore ajoutée n'est pas perdue à la fermeture.
+  const fin = () => { ajouter(); vue.fini = true; etat.vueNotes = null; urls.forEach(u => URL.revokeObjectURL(u)); if (vue.doc) vue.doc.destroy(); };
   fiche.addEventListener('close', fin, { once: true });
   $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
-  $('#vuePrendre').onclick = () => prendre(f);
-  fiche.classList.add('large'); fiche.addEventListener('close', () => fiche.classList.remove('large'), { once: true });
+  $('#vuePrendre').onclick = () => prendre(actuel());
+  if (g) { fiche.classList.add('large'); fiche.addEventListener('close', () => fiche.classList.remove('large'), { once: true }); }
   fiche.showModal();
+  if (versNotes) ta.focus();
+  if (!g) return;
   const z = $('#vue');
   try {
     const blob = await B.lisFichier(f, p => { if (!vue.fini && f.morceaux > 1) $('.attente', z).textContent = `Chargement… ${Math.round(p * 100)} %`; });
