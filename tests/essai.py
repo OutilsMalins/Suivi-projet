@@ -62,7 +62,7 @@ with sync_playwright() as p:
     g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_em1'] == '' and cr['c_bm1'] == '' and cr['c_fo7'] == '')
     aller('accueil'); att('0 sur 79')
     # Où on en est : la première étape pas finie, ses prochains points, ses questions et démarches
-    t = g.inner_text('.avancer'); ok('où on en est : étape 1, sa question, les prochains points', 'Vous en êtes à Étape 1 – Mon idée et moi' in t and 'Je sais ce que je vends' in t and 'Écrire l’idée en quelques lignes' in t and 'Ensuite : 2. L’étude de marché' in t)
+    t = g.inner_text('.avancer'); ok('où on en est : étape 1, sa question, les prochains points', 'Vous en êtes à Étape 1 – Notre idée et nous' in t and 'Savons-nous ce que nous vendons' in t and 'Écrire l’idée en quelques lignes' in t and 'Ensuite : 2. L’étude de marché' in t)
     g.evaluate("BASE.modifie('reglages', 'creation', {r_av1: 'Des ateliers pour les entreprises.', r_av4: 'Réponse d’avant'}).then(() => BASE.modifie('demarches', 'dem005', {crea: 'avant'}))"); g.wait_for_timeout(100)
     t = g.inner_text('.avancer'); ok('où on en est : point déjà répondu à cocher, démarche de l’étape', '1 point a déjà une réponse sans être coché' in t and '1 démarche à finir' in t and docs('demarches')['demarches/dem005']['nom'] in t)
     g.click('.avancer [data-va=demarches]'); g.wait_for_selector('#fFiche'); ok('où on en est : la démarche s’ouvre d’un clic', g.input_value('[name=nom]') == docs('demarches')['demarches/dem005']['nom']); g.click('#fermer')
@@ -91,7 +91,7 @@ with sync_playwright() as p:
     g.locator('[data-rep=bm2]').blur(); g.wait_for_timeout(80)
     g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-pdf=marche]')
     t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', 'Étape 2 – L’étude de marché', 'Outil : le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and 'Étape 3 – Le prévisionnel' not in t and 'Case 3 – Les canaux' not in t)
-    g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 7 étapes et « Après »', all(e in t for e in ('Étape 1 – Mon idée et moi', 'Étape 7 – Les formalités', 'Après : démarrer l’entreprise')))
+    g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 7 étapes et « Après »', all(e in t for e in ('Étape 1 – Notre idée et nous', 'Étape 7 – Les formalités', 'Après : démarrer l’entreprise')))
     # Ranger d'après un fichier : seule l'étape change
     rg = pathlib.Path(sys.argv[1]).parent / 'rangement-essai.json'
     info1 = sorted(docs('bibliotheque'))[0].split('/')[1]

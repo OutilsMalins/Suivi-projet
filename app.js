@@ -319,8 +319,8 @@ function actualiser(c) {
 // Chaque case a un identifiant fixe : on peut corriger un texte sans perdre les coches. Ne jamais réutiliser un identifiant.
 // Ce qui est coché est rangé dans reglages/creation : c_<id> = 'fait' ou 'non' (pas pour nous), q_<id> = qui, t_<id> = quand.
 const CREATION = [
-  { k: 'avant', nom: 'Étape 1 – Mon idée et moi', court: '1. Mon idée et moi',
-    intro: 'La question : je sais ce que je vends, à qui, et je suis prêt (temps, argent, compétences) ?', cases: [
+  { k: 'avant', nom: 'Étape 1 – Notre idée et nous', court: '1. Notre idée et nous',
+    intro: 'La question : savons-nous ce que nous vendons, à qui, et sommes-nous prêts (temps, argent, compétences) ?', cases: [
       ['av1', 'Écrire l’idée en quelques lignes : quel produit ou service, pour quels clients, pour répondre à quel besoin.'],
       ['av2', 'Si l’idée est nouvelle, pouvoir prouver qu’elle vient de soi, par exemple en la datant avec une enveloppe e-Soleau de l’INPI.'],
       ['av3', 'Faire son bilan personnel : motivations, compétences, expérience, argent disponible, contraintes personnelles et familiales.'],
@@ -364,7 +364,7 @@ const CREATION = [
       ['pr7', 'Calculer le seuil de rentabilité : ce qu’il faut vendre pour couvrir toutes les dépenses.'],
       ['pr8', 'Ne pas sous-estimer ses besoins. Si les chiffres ne tiennent pas, revoir le projet avant d’aller plus loin.']] },
   { k: 'bp', nom: 'Étape 4 – Le business plan', court: '4. Le business plan',
-    intro: 'La question : mon dossier est-il prêt à convaincre ? Le business plan est un document écrit qui présente tout le projet. Il sert à convaincre les banques, les investisseurs et les organismes d’aide. Il rassemble le travail des étapes 1 à 3.', cases: [
+    intro: 'La question : notre dossier est-il prêt à convaincre ? Le business plan est un document écrit qui présente tout le projet. Il sert à convaincre les banques, les investisseurs et les organismes d’aide. Il rassemble le travail des étapes 1 à 3.', cases: [
       ['bp1', 'Une page de présentation du projet, le « pitch ».'],
       ['bp2', 'Le ou les créateurs : parcours, motivations, objectifs, équipe et partenaires.'],
       ['bp3', 'Le produit ou service et le business model : comment l’entreprise gagne de l’argent.'],
