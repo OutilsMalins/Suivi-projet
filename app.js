@@ -297,6 +297,7 @@ function page() {
   else if (o === 'creation') pageCreation();
   else if (o === 'site') pageSite();
   else if (o === 'creneaux') pageCreneaux();
+  else if (PAGES_CHIFFRES[o]) PAGES_CHIFFRES[o]();
   else if (['bmc', 'soncase'].includes(o) || /^tableau-/.test(o)) pageTableau(o);
   else pageListe(o);
 }
@@ -309,6 +310,7 @@ function actualiser(c) {
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
   else if (o === 'creation') { if (['reglages', 'demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep],[data-moi]')) etat.creaEnAttente = true; else pageCreation(); } }
+  else if (PAGES_CHIFFRES[o]) { if (c === 'reglages' || c === 'membres') actualiserChiffres(PAGES_CHIFFRES[o]); }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
@@ -352,7 +354,7 @@ const CREATION = [
       ['bm7', 'Case 7 – Les activités principales : ce qu’on fait chaque jour pour que ça marche.', 'outil'],
       ['bm8', 'Case 8 – Les partenaires : fournisseurs, sous-traitants, prescripteurs.', 'outil'],
       ['bm9', 'Case 9 – Les coûts : charges fixes (loyer, salaires) et charges variables (achats, sous-traitance).', 'outil']] },
-  { k: 'previsionnel', nom: 'Étape 3 – Le prévisionnel', court: '3. Le prévisionnel',
+  { k: 'previsionnel', nom: 'Étape 3 – Le prévisionnel', court: '3. Le prévisionnel', outil: ['prevision', 'Ouvrir notre prévisionnel simple'],
     intro: 'La question : les chiffres tiennent-ils ? Bpifrance la découpe en trois : quand l’entreprise sera-t-elle rentable, combien d’argent faut-il pour démarrer, et l’argent qui entre couvrira-t-il les dépenses toute l’année ? Outil gratuit : le business plan en ligne de Bpifrance Création calcule ces tableaux.', cases: [
       ['pr1', 'Lister ce qu’il faut acheter pour démarrer (les investissements : matériel, véhicule, site, stock de départ).'],
       ['pr2', 'Estimer le chiffre d’affaires, année par année, à partir de l’étude de marché.'],
@@ -374,7 +376,7 @@ const CREATION = [
       ['bp5', 'Le résumé du prévisionnel : les tableaux chiffrés de l’étape 3.'],
       ['bp8', 'Relire pour qu’il soit réaliste, court et précis, avec des chiffres.'],
       ['bp9', 'L’adapter à chaque lecteur : banque, investisseur, organisme d’aide.']] },
-  { k: 'financement', nom: 'Étape 5 – Le financement', court: '5. Le financement',
+  { k: 'financement', nom: 'Étape 5 – Le financement', court: '5. Le financement', outil: ['planfi', 'Ouvrir notre plan de financement'],
     intro: 'La question : où trouver l’argent du démarrage ? Le montant vient du plan de financement initial (étape 3), et le business plan sert à le demander.', cases: [
       ['fi2', 'Lister ce qu’on peut mobiliser facilement : épargne, apports des associés, matériel déjà possédé.'],
       ['fi3', 'Demander un prêt d’honneur : prêt sans intérêts à la personne, accordé par des réseaux d’aide aux créateurs.'],
@@ -383,7 +385,7 @@ const CREATION = [
       ['fi6', 'Chercher les aides (région, Bpifrance, collectivités) avec un réseau d’accompagnement qui les connaît.'],
       ['fi7', 'Vérifier le droit à l’ACRE, une baisse des cotisations sociales la première année. Réformée en 2026, elle est réservée à certains profils et se demande à l’Urssaf dans les 60 jours après le début d’activité.'],
       ['fi8', 'Si on touche le chômage : demander à France Travail ce qu’on garde en créant (conseil).']] },
-  { k: 'statut', nom: 'Étape 6 – Le choix définitif du statut juridique', court: '6. Le statut juridique',
+  { k: 'statut', nom: 'Étape 6 – Le choix définitif du statut juridique', court: '6. Le statut juridique', outil: ['statuts', 'Ouvrir notre comparatif des statuts'],
     intro: 'La question : quelle forme d’entreprise, définitivement ? Le business plan indique le statut envisagé ; on le confirme ici, une fois le financement connu, car l’apport, un nouvel associé ou un investisseur peuvent changer le bon choix. Ce choix touche le patrimoine du créateur, sa protection sociale et ses impôts.',
     tableau: [['Seul', 'Entreprise individuelle (micro-entreprise ou classique), ou société à un associé (EURL, SASU)'], ['Plusieurs associés', 'Société : SARL ou SAS, sans capital minimum']], cases: [
       ['st1', 'Partir sans idée toute faite : comparer les statuts selon son projet et sa situation (outil de choix du statut sur Bpifrance Création).'],
@@ -471,7 +473,7 @@ function ideesOutil(id) {
   return { t: s[0], nom: s[0] === 'bmc' ? 'notre BMC' : 'nos arguments de vente (SONCASE)', retenues: l.filter(retenue), autres: l.filter(x => !retenue(x)) };
 }
 // Les étapes des outils de l'onglet Outils, rangées dans reglages/outils (e_<outil>). Sans choix de l'équipe : celles-ci.
-const ETAPES_OUTILS = { bmc: 'marche', soncase: 'marche', site: 'marche', creneaux: '' };
+const ETAPES_OUTILS = { bmc: 'marche', soncase: 'marche', site: 'marche', creneaux: '', prevision: 'previsionnel', planfi: 'previsionnel financement', statuts: 'statut' };
 const creaOutil = o => { const v = objet('outils')['e_' + o]; return v === undefined ? ETAPES_OUTILS[o] || '' : v; };
 const outilsPresents = () => Object.keys(FOURNIS).filter(o => !objet('outils')['x_' + o]).map(o => ({ id: o, nom: FOURNIS[o] }))
   .concat(tableauxPerso().map(t => ({ id: t.id, nom: t.nom })));
@@ -605,7 +607,7 @@ function pageCreation() {
         <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}">${n.faites} sur ${n.total}</span></summary>
         <p class="aide">${ech(e.intro)}</p>
         ${e.tableau ? `<table class="statuts"><thead><tr><th>Si on est…</th><th>Formes possibles</th></tr></thead><tbody>${e.tableau.map(r => `<tr><td>${ech(r[0])}</td><td>${ech(r[1])}</td></tr>`).join('')}</tbody></table>` : ''}
-        ${e.outil ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
+        ${e.outil && outilsPresents().some(t => t.id === e.outil[0]) ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
         <ul class="lignes">${e.cases.map(c => Array.isArray(c) ? uneCase(c) : `</ul><h3 class="sous-titre">${ech(c)}</h3><ul class="lignes">`).join('')}</ul>
         ${anciennes(e.k).length ? `<h3 class="sous-titre">Réponses à des points retirés du guide</h3><ul class="lignes">${anciennes(e.k).map(([id, t]) => `<li class="ligne"><div class="corps"><b>${ech(t)}</b><p class="note">${avecLiens(o['r_' + id])}</p>${o['w_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}</div></li>`).join('')}</ul>` : ''}
         ${lies(e)}
@@ -1417,7 +1419,7 @@ const SONCASE = { id: 'soncase', nom: 'Arguments de vente (SONCASE)', aide: 'Sep
   ['s4', 'Confort', 'Qu’est-ce qui est simple pour lui ?'], ['s5', 'Argent', 'Qu’est-ce qu’il y gagne, ou économise ?'], ['s6', 'Sympathie', 'Pourquoi aura-t-il envie de travailler avec vous ?'], ['s7', 'Environnement', 'Quel effet autour de lui : local, trajets, matériel ?']] };
 const TABLEAU_BMC = { id: 'bmc', nom: 'Business Model Canvas (BMC)', aide: 'Le modèle de la CCI Savoie : votre projet en 9 blocs, à remplir en suivant les numéros.', blocs: BMC.map(([k, nom, q], i) => [k, `${i + 1}. ${nom}`, q]) };
 const MODELES = { 'Cases libres': '', 'Pour et contre': 'Pour\nContre\nÀ vérifier', 'Idées à trier': 'Idées\nÀ garder\nÀ abandonner', 'Forces et risques': 'Forces\nFaiblesses\nOccasions à saisir\nRisques' };
-const horsOnglet = o => ['equipe', 'bmc', 'soncase', 'site', 'creneaux'].includes(o) || /^tableau-/.test(o);
+const horsOnglet = o => ['equipe', 'bmc', 'soncase', 'site', 'creneaux', 'prevision', 'planfi', 'statuts'].includes(o) || /^tableau-/.test(o);
 const objet = id => D('reglages').find(r => r.id === id) || {};
 const tableauxPerso = () => D('reglages').filter(r => r.genre === 'tableau').sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
 const tableau = id => id === 'bmc' ? TABLEAU_BMC : id === 'soncase' ? SONCASE : (t => t && Object.assign({}, t, { blocs: (t.cases || []).map(c => [c.k, c.nom, '']) }))(tableauxPerso().find(t => t.id === id));
@@ -1431,29 +1433,41 @@ function cartesOutils() {
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
   const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
   const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
-    <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Étapes : ${ech(nom)}">Étapes</button></span></div>`;
+    <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Changer l’étape : ${ech(nom)}">Changer d’étape</button></span></div>`;
   const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
     site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
-    creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée' };
+    creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée',
+    prevision: (c => c.vide ? 'Ventes et dépenses : l’appli calcule le reste' : `Année 1 : ${eur(c.ans[0].ca)} de ventes, ${c.ans[0].resultat >= 0 ? 'bénéfice' : 'perte'} de ${eur(Math.abs(c.ans[0].resultat))}`)(calculPrevision()),
+    planfi: (() => { const r = lignesOutil('planfi', 'ressource').reduce((s, x) => s + nombre(x.montant), 0); if (!r) return 'Besoins de départ et d’où vient l’argent';
+      const b = lignesOutil('prevision', 'invest').concat(lignesOutil('planfi', 'besoin')).reduce((s, x) => s + nombre(x.montant), 0) + besoinTreso(); return Math.abs(r - b) < 1 ? 'Équilibré' : r < b ? `Il manque ${eur(b - r)}` : `Équilibré, avec ${eur(r - b)} de marge`; })(),
+    statuts: (({ s, remplis }) => !remplis ? 'SAS ou SARL : une grille à remplir' : s[0].points === s[1].points ? 'Égalité pour l’instant' : `Penche pour la ${s[0].points > s[1].points ? s[0].n : s[1].n}`)(scoresStatuts()) };
   const enleves = Object.keys(FOURNIS).filter(o => otes['x_' + o]);
   z.innerHTML = Object.keys(FOURNIS).filter(o => !enleves.includes(o)).map(o => carte(o, FOURNIS[o], textes[o])).join('') + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
     + '<button type="button" class="carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>'
     + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
-  z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => { const o = b.dataset.etapes, t = outilsPresents().find(x => x.id === o);
-    rangerDans(t ? t.nom : o, creaOutil(o), undefined, crea => enregistre(garde('outils', { ['e_' + o]: crea }, 'outils'), 'Rangé.')); }; });
+  z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => rangerOutil(b.dataset.etapes); });
   z.querySelectorAll('[data-remet]').forEach(b => { b.onclick = () => enregistre(garde('outils', { ['x_' + b.dataset.remet]: false }, 'outils'), 'Remis, avec son contenu.'); });
 }
 // Les outils fournis par l'appli : les supprimer les retire de la liste pour toute l'équipe, mais garde leur contenu.
-const FOURNIS = { bmc: 'Business Model Canvas (BMC)', soncase: SONCASE.nom, site: 'Ébauche du site internet', creneaux: 'Essai de créneaux' };
+const FOURNIS = { bmc: 'Business Model Canvas (BMC)', soncase: SONCASE.nom, site: 'Ébauche du site internet', creneaux: 'Essai de créneaux', prevision: 'Prévisionnel simple', planfi: 'Plan de financement', statuts: 'Comparatif des statuts' };
 function oterOutil(o) {
   if (!FOURNIS[o]) return supprimerTableau(tableauxPerso().find(t => t.id === o));
   const met = v => garde('outils', { ['x_' + o]: v }, 'outils');
   enregistre(met(true));
   if (navigator.onLine) dire('Outil supprimé. Son contenu est gardé.', 'Annuler', () => enregistre(met(false), 'Remis en place.'));
 }
+// Changer les étapes où un outil est rangé : depuis sa carte ou depuis sa page.
+function rangerOutil(o) {
+  const t = outilsPresents().find(x => x.id === o);
+  rangerDans(t ? t.nom : o, creaOutil(o), undefined, crea => enregistre(garde('outils', { ['e_' + o]: crea }, 'outils'), 'Rangé.'));
+}
 // « Supprimer cet outil » est en bas de la page de l'outil, et non sur sa carte : moins de risque de le toucher par erreur.
+// En haut, la ligne « Rangé dans » permet de changer ses étapes.
 function ajouterPied(p, o) {
+  const titre = p.querySelector('.titre'), n = nomCrea(creaOutil(o));
+  if (titre) { titre.insertAdjacentHTML('afterend', `<p class="range-outil">${n ? `Rangé dans : <b>${ech(n)}</b>` : 'Rangé dans aucune étape'} <button type="button" class="lien" data-range-outil>Changer d’étape</button></p>`);
+    p.querySelector('[data-range-outil]').onclick = () => rangerOutil(o); }
   p.insertAdjacentHTML('beforeend', `<p class="pied-outil"><button type="button" class="lien danger" data-ote="${ech(o)}">Supprimer cet outil</button></p>`);
   p.querySelector('.pied-outil [data-ote]').onclick = () => { oterOutil(o); if (FOURNIS[o]) location.hash = 'brouillons'; };
 }
@@ -1685,6 +1699,209 @@ function pageCreneaux() {
     fiche.showModal();
   };
 }
+
+/* ---------- Les outils chiffrés : prévisionnel simple, plan de financement, comparatif des statuts ----------
+   Tout est rangé à plat dans reglages/<outil> (fusion, jamais de remplacement) :
+   l_<id> = { type, ordre } pour chaque ligne (null quand elle est supprimée), f_<id>_<champ> = sa valeur, p_<réglage> = un réglage.
+   Les montants sont en euros hors taxes. Rien n'est inventé : l'appli calcule seulement à partir de ce que l'équipe écrit. */
+const nombre = v => { const n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/[\s\u202f\u00a0€%]/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const eur = n => `${Math.round(n || 0).toLocaleString('fr-FR')} €`;
+const lignesOutil = (doc, type) => { const o = objet(doc); return Object.keys(o).filter(k => /^l_[^_]+$/.test(k) && o[k] && o[k].type === type)
+  .map(k => { const id = k.slice(2), x = { id, ordre: o[k].ordre || 0 }; Object.keys(o).forEach(c => { if (c.startsWith('f_' + id + '_')) x[c.slice(3 + id.length)] = o[c]; }); return x; })
+  .sort((a, b) => a.ordre - b.ordre); };
+const reglageOutil = (doc, k, defaut) => { const v = objet(doc)['p_' + k]; return v === undefined || v === '' ? defaut : v; };
+const GENRE_CHIFFRES = { prevision: 'prevision', planfi: 'planfi', statuts: 'statuts' };
+
+// Les prêts du plan de financement : mensualité constante (capital + intérêts), mois par mois.
+function echeancier(p) {
+  const P = nombre(p.montant), n = Math.max(1, Math.round(nombre(p.duree) || 1)), r = nombre(p.taux) / 1200;
+  const m = r ? P * r / (1 - Math.pow(1 + r, -n)) : P / n, l = [];
+  let reste = P;
+  for (let i = 0; i < n; i++) { const int = reste * r, cap = m - int; l.push({ int, cap }); reste -= cap; }
+  return { mensualite: m, n, interets: l.reduce((s, x) => s + x.int, 0), l };
+}
+const pretsPlan = () => lignesOutil('planfi', 'ressource').filter(x => x.genre === 'pret' && nombre(x.montant) > 0);
+
+// Le calcul du prévisionnel sur 36 mois. avecFinancement : partir de l'argent du plan de financement, avec ses prêts.
+function calculPrevision(avecFinancement = true) {
+  const ventes = lignesOutil('prevision', 'vente'), fixes = lignesOutil('prevision', 'fixe'), remus = lignesOutil('prevision', 'remu'), invests = lignesOutil('prevision', 'invest');
+  const delai = Math.round(nombre(reglageOutil('prevision', 'delai', 30)) / 30), prets = avecFinancement ? pretsPlan().map(echeancier) : [];
+  const ressources = lignesOutil('planfi', 'ressource').reduce((s, x) => s + nombre(x.montant), 0);
+  const autresBesoins = lignesOutil('planfi', 'besoin').reduce((s, x) => s + nombre(x.montant), 0);
+  const investTotal = invests.reduce((s, x) => s + nombre(x.montant), 0);
+  const mois = []; let treso = avecFinancement ? ressources - investTotal - autresBesoins : 0;
+  for (let m = 1; m <= 36; m++) {
+    const an = Math.ceil(m / 12), actif = x => m >= Math.max(1, Math.round(nombre(x.depart) || 1));
+    const coef = x => Math.pow(1 + nombre(x.hausse) / 100, an - 1);
+    const ca = ventes.reduce((s, x) => s + (actif(x) ? nombre(x.prix) * nombre(x.qte) * coef(x) : 0), 0);
+    const direct = ventes.reduce((s, x) => s + (actif(x) ? nombre(x.cout) * nombre(x.qte) * coef(x) : 0), 0);
+    const fixe = fixes.reduce((s, x) => s + nombre(x.mois), 0), remu = remus.reduce((s, x) => s + (actif(x) ? nombre(x.mois) : 0), 0);
+    const amort = invests.reduce((s, x) => s + (m <= Math.max(1, nombre(x.duree) || 3) * 12 ? nombre(x.montant) / (Math.max(1, nombre(x.duree) || 3) * 12) : 0), 0);
+    const pret = prets.reduce((s, e) => { const k = e.l[m - 1]; return k ? { int: s.int + k.int, cap: s.cap + k.cap } : s; }, { int: 0, cap: 0 });
+    mois.push({ m, an, ca, direct, fixe, remu, amort, int: pret.int, cap: pret.cap, resultat: ca - direct - fixe - remu - amort - pret.int });
+  }
+  mois.forEach((x, i) => { const enc = i - delai >= 0 ? mois[i - delai].ca : 0; treso += enc - x.direct - x.fixe - x.remu - x.int - x.cap; x.treso = treso; });
+  const an = a => { const l = mois.filter(x => x.an === a), s = k => l.reduce((t, x) => t + x[k], 0);
+    return { ca: s('ca'), direct: s('direct'), fixe: s('fixe'), remu: s('remu'), amort: s('amort'), int: s('int'), resultat: s('resultat') }; };
+  const ans = [an(1), an(2), an(3)], a1 = ans[0], marge = a1.ca ? (a1.ca - a1.direct) / a1.ca : 0;
+  const seuil = marge > 0 ? (a1.fixe + a1.remu + a1.amort + a1.int) / marge : null;
+  const bas = mois.slice(0, 12).reduce((b, x) => x.treso < b.treso ? x : b, mois[0]);
+  return { mois, ans, seuil, bas, rentableAu: (mois.find(x => x.resultat > 0) || {}).m, vide: !ventes.length && !fixes.length && !remus.length && !invests.length, ventes, investTotal };
+}
+// Ce qu'il faut d'argent au départ pour que la trésorerie ne passe jamais sous zéro la première année (sans aucun financement).
+const besoinTreso = () => { const c = calculPrevision(false); return Math.max(0, -Math.min(0, ...c.mois.slice(0, 12).map(x => x.treso))); };
+const nomMois = m => { const d = reglageOutil('prevision', 'debut', ''); if (!/^\d{4}-\d{2}$/.test(d)) return 'Mois ' + m;
+  const [y, mo] = d.split('-').map(Number); return new Date(y, mo - 1 + m - 1, 1).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric' }); };
+
+// Une ligne modifiable : des champs côte à côte, enregistrés en quittant chaque champ.
+const EXEMPLES = { depart: '1', hausse: '0', taux: '0', qte: '0' };
+const champLigne = (id, k, nom, v, type = 'nombre', extra = EXEMPLES[k] ? ` placeholder="${EXEMPLES[k]}"` : '') => type === 'texte'
+  ? `<label class="c-large">${nom}<input data-l="${id}" data-k="${k}" value="${ech(v || '')}" maxlength="120"${extra}></label>`
+  : `<label>${nom}<input data-l="${id}" data-k="${k}" inputmode="decimal" value="${ech(v === undefined ? '' : v)}"${extra}></label>`;
+const carteLigne = (doc, x, champs, calcule = '') => `<li class="c-ligne">${champs}${calcule ? `<p class="c-calcul">${calcule}</p>` : ''}<button type="button" class="lien petit danger" data-supprime-l="${x.id}" data-doc="${doc}">Supprimer cette ligne</button></li>`;
+const blocLignes = (titre, aide, doc, type, lignes, carte, bouton) => `<section class="c-bloc">${titre ? `<h3>${titre}</h3>` : ''}${aide ? `<p class="petit">${aide}</p>` : ''}
+  <ul class="c-lignes">${lignes.map(carte).join('')}</ul><button type="button" class="bouton-clair" data-ajoute-l="${type}" data-doc="${doc}">${bouton}</button></section>`;
+
+// Brancher une page d'outil chiffré : enregistrer chaque champ, ajouter et supprimer des lignes.
+function brancherChiffres(p, redessiner) {
+  const sauve = (doc, champs) => enregistre(garde(doc, champs, GENRE_CHIFFRES[doc]));
+  p.querySelectorAll('[data-l]').forEach(i => { i.onchange = () => { const doc = i.closest('[data-doc-page]').dataset.docPage, v = i.matches('select') || i.dataset.k === 'nom' || i.dataset.k === 'qui' || !i.value.trim() ? i.value.trim() : String(nombre(i.value));
+    sauve(doc, { ['f_' + i.dataset.l + '_' + i.dataset.k]: v }); }; });
+  p.querySelectorAll('[data-p]').forEach(i => { i.onchange = () => sauve(i.closest('[data-doc-page]').dataset.docPage, { ['p_' + i.dataset.p]: i.value.trim() }); });
+  p.querySelectorAll('[data-ajoute-l]').forEach(b => { b.onclick = () => { const id = B.nouvelId('reglages').slice(0, 12); etat.focusApres = id;
+    sauve(b.dataset.doc, { ['l_' + id]: { type: b.dataset.ajouteL, ordre: Date.now() } }); }; });
+  p.querySelectorAll('[data-supprime-l]').forEach(b => { b.onclick = () => { if (confirm('Supprimer cette ligne ?')) sauve(b.dataset.doc, { ['l_' + b.dataset.supprimeL]: null }); }; });
+  if (etat.focusApres) { const i = p.querySelector(`[data-l="${etat.focusApres}"]`); if (i) { i.focus(); etat.focusApres = ''; } }
+  etat.redessinerChiffres = redessiner;
+}
+// Une donnée arrive pendant qu'on écrit : on redessine seulement si le champ en cours n'a pas été modifié, et on y remet le curseur.
+function actualiserChiffres(f) {
+  const a = document.activeElement;
+  if (a && a.matches('#page input, #page select, #page textarea')) {
+    if (a.matches('input, textarea') && a.value !== a.defaultValue) { etat.chiffresEnAttente = f; a.addEventListener('blur', () => { if (etat.chiffresEnAttente) { etat.chiffresEnAttente = null; setTimeout(f, 0); } }, { once: true }); return; }
+    const cle = a.dataset.l ? `[data-l="${a.dataset.l}"][data-k="${a.dataset.k}"]` : a.dataset.p ? `[data-p="${a.dataset.p}"]` : a.dataset.c ? `[data-c="${a.dataset.c}"]` : '';
+    f(); const b = cle && $('#page').querySelector(cle); if (b) b.focus(); return;
+  }
+  f();
+}
+
+function pagePrevision() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const c = calculPrevision(), a1 = c.ans[0], d = 'prevision', unite = c.ventes.length === 1 && nombre(c.ventes[0].prix) > 0 ? c.ventes[0] : null;
+  const rouge = n => n < 0 ? ' class="negatif"' : '';
+  const delai = String(reglageOutil(d, 'delai', '30'));
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
+    <div class="titre"><h2>Prévisionnel simple</h2></div>
+    <p class="aide">Remplissez les ventes et les dépenses : l’appli calcule le résultat sur 3 ans, la trésorerie mois par mois et le seuil de rentabilité. Tout est en euros hors taxes (HT). Ce sont des estimations, à revoir avec le comptable.</p>
+    <div data-doc-page="${d}">
+    ${c.vide ? '<p class="bilan">Commencez par ajouter une vente et vos dépenses : les calculs apparaissent ici.</p>' : `<div class="bilan c-bilan">
+      <p><b>Année 1 :</b> ${eur(a1.ca)} de chiffre d’affaires, ${a1.resultat >= 0 ? `bénéfice de ${eur(a1.resultat)}` : `<span class="negatif">perte de ${eur(-a1.resultat)}</span>`} (avant impôts).</p>
+      <p><b>Trésorerie :</b> ${c.bas.treso < 0 ? `<span class="negatif">il manque ${eur(-c.bas.treso)} en ${ech(nomMois(c.bas.m))}</span>. Il faut plus d’argent au départ : voir le plan de financement.` : `elle reste positive toute la première année (au plus bas : ${eur(c.bas.treso)} en ${ech(nomMois(c.bas.m))}).`}</p>
+      <p><b>Seuil de rentabilité :</b> ${c.seuil === null ? 'il faut des ventes avec une marge pour le calculer.' : `vendre ${eur(c.seuil / 12)} par mois${unite ? `, soit environ ${Math.ceil(c.seuil / 12 / nombre(unite.prix))} « ${ech(unite.nom || 'ventes')} » par mois` : ''}. ${a1.ca >= c.seuil ? 'Il est atteint la première année.' : '<span class="negatif">Il n’est pas atteint la première année.</span>'}`}${c.rentableAu ? ` Premier mois avec un bénéfice : ${ech(nomMois(c.rentableAu))}.` : ''}</p></div>`}
+    <section class="c-bloc"><h3>Réglages</h3><div class="c-grille">
+      <label>Premier mois d’activité<input type="month" data-p="debut" value="${ech(reglageOutil(d, 'debut', ''))}"></label>
+      <label>Les clients paient<select data-p="delai">${[['0', 'tout de suite'], ['30', 'à 30 jours'], ['60', 'à 60 jours']].map(([v, t]) => `<option value="${v}"${v === delai ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></section>
+    ${blocLignes('Les ventes', 'Une ligne par offre. Le coût direct, c’est ce que coûte chaque vente (par exemple le paiement du coach pour une séance).', d, 'vente', c.ventes,
+      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Offre', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'prix', 'Prix de vente HT (€)', x.prix) + champLigne(x.id, 'cout', 'Coût direct par vente (€)', x.cout)
+        + champLigne(x.id, 'qte', 'Ventes par mois', x.qte) + champLigne(x.id, 'depart', 'À partir du mois n°', x.depart) + champLigne(x.id, 'hausse', 'Hausse par an, années 2 et 3 (%)', x.hausse) + '</div>',
+        nombre(x.prix) ? `${eur(nombre(x.prix) * nombre(x.qte))} par mois, marge ${eur((nombre(x.prix) - nombre(x.cout)) * nombre(x.qte))}` : ''), 'Ajouter une vente')}
+    ${blocLignes('Les charges fixes', 'Ce qu’on paie chaque mois, même sans vente : assurance, comptable, site, téléphone, déplacements…', d, 'fixe', lignesOutil(d, 'fixe'),
+      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Dépense', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'mois', 'Montant par mois (€)', x.mois) + '</div>'), 'Ajouter une charge fixe')}
+    ${blocLignes('La rémunération des associés', 'Le coût total par mois, cotisations comprises : à demander au comptable, il dépend du statut.', d, 'remu', lignesOutil(d, 'remu'),
+      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Pour qui', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'mois', 'Coût par mois (€)', x.mois) + champLigne(x.id, 'depart', 'À partir du mois n°', x.depart) + '</div>'), 'Ajouter une rémunération')}
+    ${blocLignes('Les achats de départ', 'Matériel, site, frais de création… Ils sont payés au départ et comptés sur plusieurs années dans le résultat (amortissement).', d, 'invest', lignesOutil(d, 'invest'),
+      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Achat', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'montant', 'Montant (€)', x.montant) + champLigne(x.id, 'duree', 'Compté sur combien d’années', x.duree === undefined ? 3 : x.duree) + '</div>'), 'Ajouter un achat')}
+    ${c.vide ? '' : `<section class="c-bloc"><h3>Sur 3 ans</h3><div class="c-table"><table><thead><tr><th></th><th>Année 1</th><th>Année 2</th><th>Année 3</th></tr></thead><tbody>
+      ${[['Chiffre d’affaires', 'ca'], ['Coûts directs', 'direct', -1], ['Charges fixes', 'fixe', -1], ['Rémunérations', 'remu', -1], ['Amortissements', 'amort', -1], ['Intérêts des prêts', 'int', -1]]
+        .filter(([, k, s]) => !s || c.ans.some(a => Math.round(a[k]))).map(([n, k, s]) => `<tr><th>${n}</th>${c.ans.map(a => `<td>${s && Math.round(a[k]) ? '−' : ''}${eur(a[k])}</td>`).join('')}</tr>`).join('')}
+      <tr class="c-total"><th>Résultat avant impôts</th>${c.ans.map(a => `<td${rouge(a.resultat)}>${eur(a.resultat)}</td>`).join('')}</tr></tbody></table></div></section>
+    <section class="c-bloc"><h3>Trésorerie, mois par mois (année 1)</h3><p class="petit">L’argent sur le compte à la fin du mois. Au départ : l’argent du plan de financement, moins les achats de départ. Les clients paient ${delai === '0' ? 'tout de suite' : `${delai} jours après`}.</p>
+      <div class="c-table"><table><thead><tr><th>Mois</th><th>Ventes</th><th>Résultat</th><th>Trésorerie</th></tr></thead><tbody>
+      ${c.mois.slice(0, 12).map(x => `<tr><th>${ech(nomMois(x.m))}</th><td>${eur(x.ca)}</td><td${rouge(x.resultat)}>${eur(x.resultat)}</td><td${rouge(x.treso)}>${eur(x.treso)}</td></tr>`).join('')}</tbody></table></div></section>`}
+    <p class="petit source">Méthode de Bpifrance Création : compte de résultat, plan de trésorerie et seuil de rentabilité. Les impôts, la TVA et les cotisations ne sont pas calculés : à voir avec le comptable.</p></div>`;
+  ajouterPied(p, 'prevision');
+  brancherChiffres(p, pagePrevision);
+}
+
+const RESSOURCES = { argent: 'Apport en argent d’un associé', nature: 'Apport en nature (matériel…)', pret: 'Prêt (banque, prêt d’honneur…)', aide: 'Aide ou subvention', autre: 'Autre' };
+function pagePlanfi() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const d = 'planfi', invests = lignesOutil('prevision', 'invest'), besoins = lignesOutil(d, 'besoin'), ress = lignesOutil(d, 'ressource'), bt = besoinTreso();
+  const totalB = invests.reduce((s, x) => s + nombre(x.montant), 0) + besoins.reduce((s, x) => s + nombre(x.montant), 0) + bt;
+  const totalR = ress.reduce((s, x) => s + nombre(x.montant), 0), ecart = totalR - totalB;
+  const apports = {}; ress.filter(x => ['argent', 'nature'].includes(x.genre) && nombre(x.montant) > 0).forEach(x => { const q = x.qui || 'Sans nom'; apports[q] = (apports[q] || 0) + nombre(x.montant); });
+  const totalA = Object.values(apports).reduce((s, x) => s + x, 0), prets = pretsPlan().map(x => Object.assign({ nom: x.nom }, echeancier(x)));
+  const qui = (id, v) => `<label>Qui<select data-l="${id}" data-k="qui"><option value="">—</option>${prenoms().concat(v && !prenoms().includes(v) ? [v] : []).map(n => `<option${n === v ? ' selected' : ''}>${ech(n)}</option>`).join('')}</select></label>`;
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
+    <div class="titre"><h2>Plan de financement</h2></div>
+    <p class="aide">D’un côté ce qu’il faut au départ, de l’autre d’où vient l’argent. Les deux doivent être égaux. Les achats de départ et la trésorerie nécessaire viennent du prévisionnel : ils se mettent à jour tout seuls.</p>
+    <div data-doc-page="${d}">
+    <div class="bilan c-bilan"><p><b>Besoins :</b> ${eur(totalB)}. <b>Ressources :</b> ${eur(totalR)}.</p>
+      <p>${!totalB && !totalR ? 'Remplissez le prévisionnel et les ressources : le résultat apparaît ici.' : Math.abs(ecart) < 1 ? '<b>Le plan est équilibré.</b>' : ecart < 0 ? `<b class="negatif">Il manque ${eur(-ecart)}.</b> Ajoutez des ressources ou réduisez les besoins.` : `<b>${eur(ecart)} de plus que les besoins :</b> une marge de sécurité, qui reste en trésorerie.`}</p>
+      ${prets.length ? `<p><b>Prêts :</b> ${prets.map(x => `${ech(x.nom || 'prêt')} : ${eur(x.mensualite)} par mois pendant ${x.n} mois (${eur(x.interets)} d’intérêts en tout)`).join(' ; ')}. Les mensualités sont comptées dans le prévisionnel.</p>` : ''}</div>
+    <section class="c-bloc"><h3>Les besoins</h3>
+      <ul class="c-lignes">${invests.map(x => `<li class="c-ligne c-auto"><b>${ech(x.nom || 'Achat de départ')}</b><span>${eur(nombre(x.montant))}</span></li>`).join('')}
+        <li class="c-ligne c-auto"><b>Trésorerie de départ</b><span>${eur(bt)}</span><p class="petit">Pour que le compte ne soit jamais à découvert la première année, d’après le prévisionnel.</p></li></ul>
+      <p class="petit">${invests.length ? 'Les achats viennent du <a href="#prevision">prévisionnel</a>.' : 'Les achats de départ se remplissent dans le <a href="#prevision">prévisionnel</a>.'}</p>
+      ${blocLignes('', 'Autres besoins : frais de création, dépôt de garantie, stock de départ…', d, 'besoin', besoins,
+        x => carteLigne(d, x, champLigne(x.id, 'nom', 'Besoin', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'montant', 'Montant (€)', x.montant) + '</div>'), 'Ajouter un besoin')}</section>
+    ${blocLignes('Les ressources', 'Apports des associés, prêts, aides. Pour un prêt, donnez le taux et la durée : la mensualité se calcule toute seule.', d, 'ressource', ress,
+      x => carteLigne(d, x, `<div class="c-grille"><label>Type<select data-l="${x.id}" data-k="genre"><option value="">—</option>${Object.entries(RESSOURCES).map(([k, n]) => `<option value="${k}"${k === x.genre ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${['argent', 'nature'].includes(x.genre) ? qui(x.id, x.qui) : ''}</div>`
+        + champLigne(x.id, 'nom', 'Précision', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'montant', 'Montant (€)', x.montant)
+        + (x.genre === 'pret' ? champLigne(x.id, 'taux', 'Taux par an (%)', x.taux) + champLigne(x.id, 'duree', 'Durée en mois', x.duree) : '') + '</div>',
+        x.genre === 'pret' && nombre(x.montant) ? (e => `Mensualité : ${eur(e.mensualite)} pendant ${e.n} mois, ${eur(e.interets)} d’intérêts en tout.`)(echeancier(x)) : ''), 'Ajouter une ressource')}
+    ${totalA ? `<section class="c-bloc"><h3>Les apports de chacun</h3><p class="petit">Une base pour répartir le capital (étape 6). Le choix final se fait avec le comptable.</p>
+      <div class="c-table"><table><tbody>${Object.entries(apports).map(([q, m]) => `<tr><th>${ech(q)}</th><td>${eur(m)}</td><td>${Math.round(m / totalA * 1000) / 10} %</td></tr>`).join('')}</tbody></table></div></section>` : ''}
+    <p class="petit source">D’après Bpifrance Création : le plan de financement initial met face à face les besoins de départ et les ressources. Calcul des mensualités : prêt à taux fixe, mensualités constantes, sans frais ni assurance.</p></div>`;
+  ajouterPied(p, 'planfi');
+  brancherChiffres(p, pagePlanfi);
+}
+
+// Le comparatif des statuts : des repères généraux, et la grille que l'équipe remplit. Aucun chiffre de cotisation ou d'impôt n'est inventé.
+const FORMES = [['sas', 'SAS'], ['sarl', 'SARL']];
+const CRITERES = [
+  ['c1', 'Responsabilité des associés', 'Limitée aux apports.', 'Limitée aux apports.'],
+  ['c2', 'Capital minimum', 'Libre (1 € possible).', 'Libre (1 € possible).'],
+  ['c3', 'Protection sociale du dirigeant', 'Le président est assimilé salarié (régime général), sans assurance chômage en tant que dirigeant.', 'Gérant majoritaire : travailleur indépendant. Gérant minoritaire ou égalitaire : assimilé salarié.'],
+  ['c4', 'Cotisations sur la rémunération', 'En général plus élevées, avec une meilleure protection.', 'En général plus faibles pour un gérant majoritaire, avec moins de protection.'],
+  ['c5', 'Dividendes', 'Pas de cotisations sociales dessus (seulement les prélèvements sociaux).', 'Pour un gérant majoritaire, cotisations sociales sur la part au-dessus de 10 % du capital (et de certains comptes).'],
+  ['c6', 'Liberté des règles', 'Grande liberté : beaucoup de choses se décident dans les statuts, à bien rédiger.', 'Fonctionnement plus encadré par la loi.'],
+  ['c7', 'Entrée et départ d’associés', 'Selon les règles écrites dans les statuts.', 'Vendre ses parts à une personne extérieure demande l’accord des associés.'],
+  ['c8', 'Impôt sur les bénéfices', 'Impôt sur les sociétés par défaut ; impôt sur le revenu possible 5 ans, sous conditions.', 'Impôt sur les sociétés par défaut ; impôt sur le revenu possible 5 ans, sous conditions.']];
+const AVIS_STATUT = { '+': ['Plutôt un avantage pour nous', 1], '=': ['Ni l’un ni l’autre', 0], '-': ['Plutôt un inconvénient pour nous', -1] };
+const IMPORTANCE = { 1: 'Peu important pour nous', 2: 'Important', 3: 'Très important' };
+function criteresStatuts() { return CRITERES.map(([id, nom, ...r]) => ({ id, nom, reperes: r })).concat(lignesOutil('statuts', 'critere').map(x => ({ id: x.id, nom: x.nom || '', reperes: [], perso: true }))); }
+function scoresStatuts() {
+  const o = objet('statuts'), l = criteresStatuts();
+  const s = FORMES.map(([k, n]) => ({ k, n, points: l.reduce((t, c) => t + (AVIS_STATUT[o['v_' + c.id + '_' + k]] || [0, 0])[1] * Number(o['i_' + c.id] || 2), 0), remplis: l.filter(c => o['v_' + c.id + '_' + k]).length }));
+  return { s, remplis: s.reduce((t, x) => t + x.remplis, 0) };
+}
+function pageStatuts() {
+  const p = $('#page');
+  if (!etat.charge.reglages) { p.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  const d = 'statuts', o = objet(d), { s, remplis } = scoresStatuts(), tri = s.slice().sort((a, b) => b.points - a.points);
+  const signe = n => (n > 0 ? '+' : '') + n;
+  p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
+    <div class="titre"><h2>Comparatif des statuts</h2></div>
+    <p class="aide">À trois associés, la micro-entreprise n’est pas possible : on compare la SAS et la SARL. Pour chaque point, dites si c’est plutôt un avantage ou un inconvénient pour vous, et à quel point ça compte. L’appli fait le total.</p>
+    <div data-doc-page="${d}">
+    <div class="bilan c-bilan"><p>${!remplis ? 'Remplissez la grille : le résultat apparaît ici.' : tri[0].points === tri[1].points ? `<b>Égalité pour l’instant</b> (${tri.map(x => `${x.n} : ${signe(x.points)}`).join(', ')}).` : `<b>Pour l’instant, la grille penche pour la ${tri[0].n}</b> : ${tri.map(x => `${x.n} ${signe(x.points)}`).join(', ')}.`}</p>
+      <p class="petit">C’est une aide pour en parler, pas une décision. Le choix final se fait avec un professionnel (étape 6).</p></div>
+    ${criteresStatuts().map(c => `<section class="c-bloc c-critere"><h3>${c.perso ? `<input data-l="${c.id}" data-k="nom" value="${ech(c.nom)}" placeholder="Votre point" aria-label="Nom du point" maxlength="120">` : ech(c.nom)}</h3>
+      <label>Pour nous, ce point est<select data-c="i_${c.id}">${Object.entries(IMPORTANCE).map(([k, n]) => `<option value="${k}"${String(o['i_' + c.id] || 2) === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="c-statuts">${FORMES.map(([k, n], i) => `<div class="c-statut"><h4>${n}</h4>${c.reperes[i] ? `<p class="petit">${ech(c.reperes[i])}</p>` : ''}
+        <label>Pour nous<select data-c="v_${c.id}_${k}"><option value="">À voir</option>${Object.entries(AVIS_STATUT).map(([v, [t]]) => `<option value="${v}"${o['v_' + c.id + '_' + k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label>Ce qu’on a appris<textarea data-c="n_${c.id}_${k}" rows="2" placeholder="Par exemple ce qu’a dit le comptable">${ech(o['n_' + c.id + '_' + k] || '')}</textarea></label></div>`).join('')}</div>
+      ${c.perso ? `<button type="button" class="lien petit danger" data-supprime-l="${c.id}" data-doc="${d}">Supprimer ce point</button>` : ''}</section>`).join('')}
+    <p><button type="button" class="bouton-clair" data-ajoute-l="critere" data-doc="${d}">Ajouter un point à comparer</button></p>
+    <p class="petit source">Repères généraux sur les règles de 2026, à faire confirmer par un expert-comptable ou un conseiller CCI : elles peuvent changer, et votre situation peut avoir des particularités.</p></div>`;
+  ajouterPied(p, 'statuts');
+  p.querySelectorAll('[data-c]').forEach(i => { i.onchange = () => enregistre(garde(d, { [i.dataset.c]: i.value.trim() }, d)); });
+  brancherChiffres(p, pageStatuts);
+}
+const PAGES_CHIFFRES = { prevision: pagePrevision, planfi: pagePlanfi, statuts: pageStatuts };
 
 /* ---------- Installer l'appli (mode d'emploi) ---------- */
 // Chrome, Edge et Android proposent parfois d'installer en un clic : on garde cette proposition pour le bouton.

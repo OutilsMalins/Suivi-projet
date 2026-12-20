@@ -78,6 +78,12 @@ L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) 
 - **Ébauche du site** (`#site`) : l'aperçu d'une page dont on écrit les textes. Visible par l'équipe seulement.
 - **Essai de créneaux** (`#creneaux`) : horaires et nombre d'inscrits. Jamais de noms de salariés.
 - « Supprimer » un outil fourni le cache pour toute l'équipe (`reglages/outils`, champs `x_…`) et garde son contenu. Un tableau créé par l'équipe est vraiment supprimé.
+- « Changer d'étape » (sur la carte de l'outil, ou en haut de sa page, ligne « Rangé dans ») choisit les étapes de la création où l'outil apparaît (`reglages/outils`, champs `e_…`).
+- Trois outils chiffrés, qui calculent tout seuls à partir de ce que l'équipe écrit (montants en euros HT, rien d'inventé) :
+  - **Prévisionnel simple** (`#prevision`, `reglages/prevision`) : ventes (prix, coût direct, quantité par mois, mois de départ, hausse par an), charges fixes, rémunérations, achats de départ (amortis). Il calcule le résultat sur 3 ans, la trésorerie mois par mois (avec le délai de paiement des clients, l'argent et les prêts du plan de financement) et le seuil de rentabilité. Impôts, TVA et cotisations ne sont pas calculés.
+  - **Plan de financement** (`#planfi`, `reglages/planfi`) : les besoins (achats de départ et trésorerie de départ, venus du prévisionnel, plus d'autres besoins) face aux ressources (apports, prêts, aides). Mensualité d'un prêt à taux fixe calculée ; apports de chacun en pourcentage.
+  - **Comparatif des statuts** (`#statuts`, `reglages/statuts`) : SAS et SARL, avec des repères généraux à faire confirmer par un professionnel. Pour chaque point, l'équipe dit avantage ou inconvénient (`v_<point>_<statut>`) et son importance (`i_<point>`) : l'appli fait le total.
+  - Les lignes sont rangées à plat : `l_<id>` = `{type, ordre}` (null quand elle est supprimée), `f_<id>_<champ>` = valeur, `p_<réglage>`. Tout s'enregistre en fusion.
 
 ## Limites
 

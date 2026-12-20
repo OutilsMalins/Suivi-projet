@@ -414,3 +414,34 @@ dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; 
 .creation-accueil { margin-top: 32px; }
 #page > :first-child { margin-top: 0; }
 #page > .bloc-appel:not(:first-child) { margin-top: 32px; }
+
+/* Outils chiffrés : prévisionnel simple, plan de financement, comparatif des statuts */
+.range-outil { margin: -2px 0 12px; font-size: 15px; color: var(--encre-2); }
+.range-outil .lien { min-height: 44px; }
+.c-bloc { margin-top: 26px; }
+.c-bloc h3 { margin: 0 0 4px; font-size: 19px; }
+.c-bloc > .petit { margin: 0 0 8px; }
+.c-lignes { margin: 0 0 10px; padding: 0; border-top: 1px solid var(--trait); }
+.c-ligne { display: grid; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--trait); }
+.c-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; }
+.c-grille label { font-size: 14px; }
+.c-calcul { margin: 0; font-weight: 600; color: var(--action); }
+.c-ligne > .lien.petit { justify-self: start; min-height: 44px; font-size: 14px; }
+.c-auto { grid-template-columns: 1fr auto; align-items: baseline; }
+.c-auto b { font-weight: 550; }
+.c-auto span { font-variant-numeric: tabular-nums; font-weight: 650; }
+.c-auto .petit { grid-column: 1 / -1; margin: 0; }
+.c-bilan p { margin: 0 0 6px; }
+.c-bilan p:last-child { margin-bottom: 0; }
+.negatif { color: var(--alerte); }
+.c-table { overflow-x: auto; }
+.c-table table { min-width: 320px; font-size: 15px; }
+.c-table td { white-space: nowrap; }
+.c-total th, .c-total td { font-weight: 700; border-top: 2px solid var(--encre-2); }
+.c-critere { padding: 14px; border: 1px solid var(--trait); border-radius: 10px; background: var(--feuille); }
+.c-critere h3 input { font-size: 18px; font-weight: 650; }
+.c-statuts { display: grid; gap: 14px; margin-top: 12px; }
+.c-statut { display: grid; gap: 8px; padding-top: 10px; border-top: 3px solid var(--balise); }
+.c-statut h4 { margin: 0; font-size: 17px; }
+.c-statut .petit { margin: 0; }
+@media (min-width: 700px) { .c-statuts { grid-template-columns: 1fr 1fr; } }
