@@ -459,7 +459,8 @@ const nomCrea = v => creaDe(v).map(courtDe).join(', ');
 const cochesCrea = (titre, v) => { const d = creaDe(v); return `<fieldset class="crea-choix"><legend>${titre}</legend><div class="puces">${CREATION.map(e => `<label class="puce"><input type="checkbox" name="crea" value="${e.k}"${d.includes(e.k) ? ' checked' : ''}><span>${ech(e.court)}</span></label>`).join('')}</div>
   <p class="petit">Une ou plusieurs étapes. Rien de coché : général.</p></fieldset>`; };
 const creaCoches = r => [...r.querySelectorAll('input[name=crea]:checked')].map(i => i.value).join(' ');
-const etiquetteCrea = v => creaDe(v).map(k => `<span class="etiquette-crea">${ech(courtDe(k))}</span>`).join('');
+// sauf : l'étape sous laquelle la ligne est déjà rangée, inutile de la répéter.
+const etiquetteCrea = (v, sauf) => creaDe(v).filter(k => k !== sauf).map(k => `<span class="etiquette-crea">${ech(courtDe(k))}</span>`).join('');
 // Les cases du guide qui ont leur outil : les 9 cases du BMC, et la stratégie commerciale avec les arguments de vente.
 // Une idée est « retenue » quand au moins une personne est d'accord et personne n'est pas d'accord.
 const SOURCES = Object.assign(Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => ['bm' + i, ['bmc', 'b' + i]])), { em7: ['soncase'] });
@@ -494,10 +495,13 @@ function compteEtape(e) {
 function pisteCreation() {
   const n = CREATION.map(compteEtape), f = n.reduce((s, x) => s + x.faites, 0), t = n.reduce((s, x) => s + x.total, 0);
   const encours = CREATION.find((e, i) => n[i].faites < n[i].total);
-  return `<section class="piste" aria-label="Les étapes de la création">
-      <div class="piste-tete"><h2>${f} sur ${t}</h2><p>cases cochées pour créer l’entreprise${encours ? `. En ce moment : <b>${ech(encours.court)}</b>` : ''}</p></div>
-      ${CREATION.map((e, i) => `<a class="couloir" href="#creation" data-etape="${e.k}" style="--fait:${n[i].total ? n[i].faites / n[i].total : 1}"><span class="couloir-nom">${ech(e.court)}</span><span class="couloir-nb">${n[i].faites} sur ${n[i].total}</span><i></i></a>`).join('')}
-    </section>`;
+  // Repliée par défaut : l'accueil montre d'abord ce qui est urgent. Ouverte ou fermée, c'est retenu sur l'appareil.
+  return `<details class="piste" id="piste" aria-label="Les étapes de la création"${retenir('piste') === 'ouverte' ? ' open' : ''}>
+      <summary class="piste-tete"><h2>${f} sur ${t}</h2><p>cases cochées pour créer l’entreprise${encours ? `. En ce moment : <b>${ech(encours.court)}</b>` : ''}</p>
+        <span class="piste-barre" style="--fait:${t ? f / t : 1}"></span><span class="piste-voir"><span class="si-ferme">Voir les ${CREATION.length} étapes ▾</span><span class="si-ouvert">Replier les étapes ▴</span></span></summary>
+      ${CREATION.map((e, i) => { const fin = n[i].total && n[i].faites === n[i].total;
+        return `<a class="couloir${fin ? ' finie' : ''}" href="#creation" data-etape="${e.k}" style="--fait:${n[i].total ? n[i].faites / n[i].total : 1}"><span class="couloir-nom">${fin ? '<span class="couloir-ok" aria-hidden="true">✓</span>' : ''}${ech(e.court)}</span><span class="couloir-nb">${fin ? 'Terminée' : `${n[i].faites} sur ${n[i].total}`}</span><i></i></a>`; }).join('')}
+    </details>`;
 }
 // Les réponses écrites sous un point retiré du guide.
 const anciennes = k => Object.entries(ANCIENS).filter(([id, [e]]) => e === k && String(objet('creation')['r_' + id] || '').trim()).map(([id, [, t]]) => [id, t]);
@@ -511,17 +515,24 @@ function blocAvancer() {
   const reste = casesComptees(e).filter(c => !o['c_' + c[0]]);
   const ecrits = reste.filter(c => aUneReponse(o, c[0])), vides = reste.filter(c => !aUneReponse(o, c[0]));
   const qs = D('questions').filter(x => ici(x) && x.statut === 'Ouverte'), dem = D('demarches').filter(x => ici(x) && x.statut !== 'Fait');
-  const lien = (o2, x, t) => `<button class="lien" data-va="${o2}" data-id="${ech(x.id)}">${ech(t)}</button>`;
+  // Chaque piste est une ligne entière à toucher (et pas une phrase soulignée), deux au plus par groupe.
+  const MAX = 2, lien = (o2, x, t, plus = '') => `<li><button class="suite" data-va="${o2}" data-id="${ech(x.id)}"><span>${ech(t)}</span>${plus}</button></li>`;
+  const versEtape = t => `<li><a class="suite" href="#creation" data-etape="${e.k}"><span>${t}</span></a></li>`;
+  const encore = (l, t) => l.length > MAX ? `<p class="petit">Et ${pluriel(l.length - MAX, 'autre', 'autres')}${t}.</p>` : '';
+  const groupe = (titre, lignes, fin = '') => `<div class="avancer-groupe"><h3>${titre}</h3><ul class="suites">${lignes}</ul>${fin}</div>`;
   const actions = [
-    ecrits.length && `<li><b>${pluriel(ecrits.length, 'point a déjà une réponse', 'points ont déjà une réponse')} sans être ${ecrits.length > 1 ? 'cochés' : 'coché'}.</b> Si c’est fait, cochez-${ecrits.length > 1 ? 'les' : 'le'} : <a href="#creation" data-etape="${e.k}">voir l’étape</a>.</li>`,
-    vides.length && `<li><b>${vides.length > 3 ? 'Les prochains points à travailler' : vides.length > 1 ? 'Les derniers points à travailler' : 'Le dernier point à travailler'}</b><ul>${vides.slice(0, 3).map(c => `<li><a href="#creation" data-etape="${e.k}">${ech(c[1])}</a></li>`).join('')}</ul>${vides.length > 3 ? `<span class="petit">Et ${pluriel(vides.length - 3, 'autre', 'autres')} dans l’étape.</span>` : ''}</li>`,
-    qs.length && `<li><b>${pluriel(qs.length, 'question à trancher', 'questions à trancher')}</b><ul>${qs.slice(0, 3).map(q => `<li>${lien('questions', q, q.nom)}</li>`).join('')}</ul>${qs.length > 3 ? `<span class="petit">Et ${pluriel(qs.length - 3, 'autre', 'autres')}.</span>` : ''}</li>`,
-    dem.length && `<li><b>${pluriel(dem.length, 'démarche à finir', 'démarches à finir')}</b><ul>${dem.slice(0, 3).map(d => `<li>${lien('demarches', d, d.nom)} <span class="qui">${ech(d.qui || 'À décider')}</span></li>`).join('')}</ul>${dem.length > 3 ? `<span class="petit">Et ${pluriel(dem.length - 3, 'autre', 'autres')}.</span>` : ''}</li>`
+    ecrits.length && groupe(`${pluriel(ecrits.length, 'point a déjà une réponse', 'points ont déjà une réponse')} sans être ${ecrits.length > 1 ? 'cochés' : 'coché'}.`,
+      versEtape(`Si c’est fait, cochez-${ecrits.length > 1 ? 'les' : 'le'} dans l’étape`)),
+    vides.length && groupe(vides.length > MAX ? 'Les prochains points à travailler' : vides.length > 1 ? 'Les derniers points à travailler' : 'Le dernier point à travailler',
+      vides.slice(0, MAX).map(c => versEtape(ech(c[1]))).join(''), encore(vides, ' dans l’étape')),
+    qs.length && groupe(pluriel(qs.length, 'question à trancher', 'questions à trancher'), qs.slice(0, MAX).map(q => lien('questions', q, q.nom)).join(''), encore(qs, '')),
+    dem.length && groupe(pluriel(dem.length, 'démarche à finir', 'démarches à finir'),
+      dem.slice(0, MAX).map(d => lien('demarches', d, d.nom, `<span class="qui">${ech(d.qui || 'À décider')}</span>`)).join(''), encore(dem, ''))
   ].filter(Boolean);
   return `<section class="avancer"><h2>Où on en est</h2>
     <p>Vous en êtes à <b>${ech(e.nom)}</b> : ${n[i].faites} sur ${pluriel(n[i].total, 'case cochée', 'cases cochées')}.</p>
     ${questionDe(e) ? `<p class="avancer-q">${ech(questionDe(e))}</p>` : ''}
-    <h3>Pour avancer</h3><ol>${actions.join('')}</ol>
+    ${actions.join('')}
     <p class="petit">${suivante ? `Ensuite : ${ech(suivante.court)}. ` : ''}Un point ne vous concerne pas ? Touchez « Pas pour nous » dans l’étape : il ne compte plus.</p></section>`;
 }
 function pageCreation() {
@@ -656,25 +667,28 @@ function pageAccueil() {
     .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
   const gens = [...new Set(prenoms().concat(...dem.map(d => nomsDans(d.qui))))].concat(dem.some(d => d.statut !== 'Fait' && concerne(d, 'À décider')) ? ['À décider'] : []);
 
+  const creationBloc = `<section class="creation-accueil">${pisteCreation()}
+    ${etat.charge.reglages ? blocAvancer() : ''}</section>`;
+  const installBloc = !installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
+      <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : '';
+
   p.innerHTML = `
     ${etat.copie.attente ? `<section class="bloc-appel"><p>La copie de secours automatique attend votre accord pour écrire dans le dossier « ${ech(etat.copie.attente.nom)} ».</p><button class="plein" id="autoriser">Autoriser et faire la copie</button></section>` : ''}
-    ${!installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
-      <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : ''}
     ${!etat.moi.nom ? `<form id="fNom" class="bloc-appel"><label>Votre prénom, pour retrouver les démarches à votre nom<input name="nom" required maxlength="30" autocomplete="given-name"></label><button class="plein">Enregistrer mon prénom</button></form>` : ''}
-    ${pisteCreation()}
-    ${etat.charge.reglages ? blocAvancer() : ''}
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
-      <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>` : `
+      <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>
+    ${creationBloc}${installBloc}` : `
     <section class="reperes">
       <a href="#demarches"><b>${faites} sur ${dem.length} démarches faites</b><span${retards ? ' class="alerte"' : ''}>${retards ? pluriel(retards, 'démarche en retard', 'démarches en retard') : 'Aucune en retard'}</span></a>
       <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
       <a href="#questions"><b>${pluriel(ouvertes.length, 'question ouverte', 'questions ouvertes')}</b><span>${ech1 && proches ? `dont ${proches} à trancher ${ech(ech1.charAt(0).toLowerCase() + ech1.slice(1))}` : 'à trancher à plusieurs'}</span></a>
       <a href="#brouillons"><b>${pluriel(bro, 'idée d’outil', 'idées d’outils')}</b><span>à préparer ou à tester</span></a>
     </section>
-    ${blocChangements()}
     <section><h2>Mes démarches</h2>
       ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
         : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
+    ${creationBloc}${installBloc}
+    ${blocChangements()}
     <section><h2>Par personne</h2>
       <table><thead><tr><th>Qui</th><th>Pas finies</th><th>En cours</th><th>En retard</th></tr></thead><tbody>
       ${gens.map(q => { const l = dem.filter(d => concerne(d, q) && d.statut !== 'Fait'), r = l.filter(enRetard).length;
@@ -685,6 +699,7 @@ function pageAccueil() {
   const au = $('#autoriser'); if (au) au.onclick = copieAvecAccord;
   brancherTuto(p);
   p.querySelectorAll('[data-etape]').forEach(a => { a.onclick = () => { etat.etapeVisee = a.dataset.etape; }; });
+  const pi = $('#piste'); if (pi) pi.ontoggle = () => retenir('piste', pi.open ? 'ouverte' : 'fermee');
   const pt = $('#plusTard'); if (pt) pt.onclick = () => { retenir('tuto_vu', '1'); $('#blocInstaller').remove(); dire('Le mode d’emploi reste dans Équipe et compte.'); };
   p.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => allerVers(b); });
   const t = $('#toutes'); if (t) t.onclick = () => allerQui(monNom());
@@ -836,26 +851,26 @@ function filtresListe(o) {
   s.innerHTML = opt(o === 'demarches' ? ['Pas finies'].concat(st) : st, f.statut, o === 'bibliotheque' ? 'Toute fiabilité' : 'Tous les statuts');
 }
 const pastille = v => v ? `<span class="pastille ${TEINTE[v] || 'gris'}">${ech(v)}</span>` : '';
-function ligneDemarche(d, court) {
+function ligneDemarche(d, court, sauf) {
   const fait = d.statut === 'Fait';
   return `<li class="ligne avec-coche${fait ? ' faite' : ''}">
     <button class="coche" data-coche="${ech(d.id)}" aria-pressed="${fait}" aria-label="${fait ? 'Remettre à faire' : 'Marquer comme fait'} : ${ech(d.nom)}"></button>
     <button class="corps" data-ouvre="${ech(d.id)}"><b>${ech(d.nom)}</b>
-      <span class="infos">${court ? '' : `<span class="qui">${ech(d.qui || 'À décider')}</span>`}${pastille(d.statut)}${court ? '' : etiquetteCrea(d.crea)}${d.pourLe ? `<span class="${enRetard(d) ? 'alerte' : ''}">${enRetard(d) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(d.pourLe)}</span>` : ''}</span></button>
+      <span class="infos">${court ? '' : `<span class="qui">${ech(d.qui || 'À décider')}</span>`}${pastille(d.statut)}${court ? '' : etiquetteCrea(d.crea, sauf)}${d.pourLe ? `<span class="${enRetard(d) ? 'alerte' : ''}">${enRetard(d) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(d.pourLe)}</span>` : ''}</span></button>
     ${d.remarque && !court ? `<p class="note">${avecLiens(d.remarque)}</p>` : ''}</li>`;
 }
-function ligne(o, x) {
-  if (o === 'demarches') return ligneDemarche(x);
+function ligne(o, x, sauf) {
+  if (o === 'demarches') return ligneDemarche(x, false, sauf);
   const bouton = (titre, infos) => `<button class="corps" data-ouvre="${ech(x.id)}"><b>${ech(titre)}</b><span class="infos">${infos}</span></button>`;
   const note = (t, v) => v ? `<p class="note">${t ? `<span class="note-t">${t}</span> ` : ''}${avecLiens(v)}</p>` : '';
   const qui = x.qui ? `<span class="qui">${ech(x.qui)}</span>` : '';
   if (o === 'rendezvous') return `<li class="ligne${['Fait', 'Annulé'].includes(x.statut) ? ' passe' : ''}">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${x.date ? ech(dateFr(x.date, true)) + (x.heure ? ' à ' + ech(x.heure.replace(':', ' h ')) : '') : 'Date à fixer'}</span>`)}
     ${note('', x.objet)}${note('Lieu :', x.lieu)}${note('Retenu :', x.retenu)}${note('Suite :', x.suite)}</li>`;
-  if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>${etiquetteCrea(x.crea)}`)}
+  if (o === 'questions') return `<li class="ligne">${bouton(x.nom, `${qui}${pastille(x.statut)}<span>${ech(x.echeance)}</span>${etiquetteCrea(x.crea, sauf)}`)}
     ${x.decision ? `<p class="decision"><span class="note-t">Décision :</span> ${avecLiens(x.decision)}</p>` : x.statut === 'Tranchée' ? '<p class="note alerte">La décision n’est pas écrite.</p>' : ''}${note('', x.contexte)}</li>`;
   if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>${etiquetteCrea(x.crea)}`)}
     ${note('', x.info)}${note('', x.lien)}</li>`;
-  return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut) + etiquetteCrea(x.crea))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
+  return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut) + etiquetteCrea(x.crea, sauf))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
 }
 function lignes(o) {
   const z = $('#lignes'), c = ONGLETS[o], f = etat.filtres[o] || {};
@@ -877,8 +892,8 @@ function lignes(o) {
   }
   if (c.groupe === 'crea') {
     // Rangé par étape de la création, dans l'ordre du guide. Une ligne dans deux étapes apparaît dans les deux.
-    z.innerHTML = CREATION.map(e => [e.court, l.filter(x => creaDe(x.crea).includes(e.k))]).concat([['Général (sans étape)', l.filter(x => !creaDe(x.crea).length)]])
-      .map(([g, m]) => m.length ? `<section class="groupe"><h3>${ech(g)} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x)).join('')}</ul></section>` : '').join('');
+    z.innerHTML = CREATION.map(e => [e.court, l.filter(x => creaDe(x.crea).includes(e.k)), e.k]).concat([['Général (sans étape)', l.filter(x => !creaDe(x.crea).length)]])
+      .map(([g, m, k]) => m.length ? `<section class="groupe"><h3>${ech(g)} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x, k)).join('')}</ul></section>` : '').join('');
   } else if (c.groupe) {
     const noms = options(o, c.groupe).concat(['']);
     z.innerHTML = noms.map(g => {
@@ -1416,7 +1431,7 @@ function cartesOutils() {
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
   const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
   const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
-    <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Étapes : ${ech(nom)}">Étapes</button><button type="button" data-ote="${ech(o)}" aria-label="Supprimer : ${ech(nom)}">Supprimer</button></span></div>`;
+    <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Étapes : ${ech(nom)}">Étapes</button></span></div>`;
   const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
     site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
     creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée' };
@@ -1425,7 +1440,6 @@ function cartesOutils() {
     + '<button type="button" class="carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>'
     + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
-  z.querySelectorAll('[data-ote]').forEach(b => { b.onclick = () => oterOutil(b.dataset.ote); });
   z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => { const o = b.dataset.etapes, t = outilsPresents().find(x => x.id === o);
     rangerDans(t ? t.nom : o, creaOutil(o), undefined, crea => enregistre(garde('outils', { ['e_' + o]: crea }, 'outils'), 'Rangé.')); }; });
   z.querySelectorAll('[data-remet]').forEach(b => { b.onclick = () => enregistre(garde('outils', { ['x_' + b.dataset.remet]: false }, 'outils'), 'Remis, avec son contenu.'); });
@@ -1437,6 +1451,11 @@ function oterOutil(o) {
   const met = v => garde('outils', { ['x_' + o]: v }, 'outils');
   enregistre(met(true));
   if (navigator.onLine) dire('Outil supprimé. Son contenu est gardé.', 'Annuler', () => enregistre(met(false), 'Remis en place.'));
+}
+// « Supprimer cet outil » est en bas de la page de l'outil, et non sur sa carte : moins de risque de le toucher par erreur.
+function ajouterPied(p, o) {
+  p.insertAdjacentHTML('beforeend', `<p class="pied-outil"><button type="button" class="lien danger" data-ote="${ech(o)}">Supprimer cet outil</button></p>`);
+  p.querySelector('.pied-outil [data-ote]').onclick = () => { oterOutil(o); if (FOURNIS[o]) location.hash = 'brouillons'; };
 }
 function supprimerTableau(t) {
   const l = [t].concat(idees(t.id)).map(x => { const d = Object.assign({}, x); delete d.id; return { coll: 'reglages', id: x.id, donnees: d }; });
@@ -1457,6 +1476,7 @@ function pageTableau(id) {
     <p class="aide">${t.aide ? ech(t.aide) + ' ' : ''}Chacun ajoute ses idées, puis dit s’il est d’accord ou pas d’accord avec celles des autres.</p>
     <div class="cases${id === 'bmc' ? ' cases-bmc' : ''}" data-tableau="${ech(id)}" data-forme="${ech(JSON.stringify([t.nom, t.blocs]))}">${t.blocs.map(([k, nom, q]) => `<section class="case-idees ${ech(k)}"><h3>${ech(nom)}</h3>${Array.isArray(q) ? `<details><summary>Questions pour vous aider</summary><ul class="aide-bmc">${q.map(x => `<li>${ech(x)}</li>`).join('')}</ul></details>` : q ? `<p class="petit">${ech(q)}</p>` : ''}<ul data-bloc="${ech(k)}"></ul>
       <form data-ajoute="${ech(k)}"><textarea name="texte" rows="1" maxlength="4000" placeholder="Une idée" aria-label="Ajouter une idée : ${ech(nom)}"></textarea><button class="lien">Ajouter</button></form></section>`).join('')}</div>`;
+  ajouterPied(p, id);
   $('#exporterTableau').onclick = ev => exporterTableau(id, ev.currentTarget);
   if ($('#reglerTableau')) $('#reglerTableau').onclick = () => ouvrirTableau(tableauxPerso().find(x => x.id === id));
   p.querySelectorAll('[data-ajoute]').forEach(f => { f.onsubmit = ev => {
@@ -1628,6 +1648,7 @@ function pageSite() {
       ${zone('equipe', `<h3>Qui sommes-nous</h3>${para('equipe')}`, 'section')}
       ${zone('contact', `<h3>Contact</h3>${para('contact')}`, 'section')}
     </div>`;
+  ajouterPied(p, 'site');
   $('#couleur').onchange = ev => enregistre(garde('site', { couleur: ev.target.value }, 'site'));
   p.querySelectorAll('[data-site]').forEach(b => { b.onclick = () => { const x = SITE.find(y => y[0] === b.dataset.site); ouvrirTexte(x[1], x[1], objet('site')[x[0]], n => enregistre(garde('site', { [x[0]]: n }, 'site'), 'Enregistré.'), null, x[2]); }; });
 }
@@ -1651,6 +1672,7 @@ function pageCreneaux() {
     <ul class="lignes creneaux">${l.map(x => `<li class="ligne"><div><b>${enHeure(x.debut)} à ${enHeure(x.debut + r.duree)}</b><span class="petit">${x.n >= r.places ? 'Complet' : pluriel(r.places - x.n, 'place libre', 'places libres')}</span><i style="--part:${x.n / r.places}"></i></div>
       <div class="compteur"><button data-moins="${x.i}" aria-label="Retirer un inscrit"${x.n ? '' : ' disabled'}>−</button><span>${x.n} sur ${r.places}</span><button data-plus="${x.i}" aria-label="Ajouter un inscrit"${x.n < r.places ? '' : ' disabled'}>+</button></div></li>`).join('')}</ul>
     <p class="petit">On note seulement le nombre d’inscrits, pas les noms des salariés.</p>`;
+  ajouterPied(p, 'creneaux');
   const change = (i, n) => enregistre(garde('creneaux', { ['i' + i]: l[i].n + n }, 'creneaux'));
   p.querySelectorAll('[data-plus]').forEach(b => { b.onclick = () => change(Number(b.dataset.plus), 1); });
   p.querySelectorAll('[data-moins]').forEach(b => { b.onclick = () => change(Number(b.dataset.moins), -1); });

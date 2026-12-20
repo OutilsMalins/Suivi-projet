@@ -47,10 +47,20 @@ main#page { max-width: 1000px; margin: auto; padding: 20px 16px calc(96px + env(
 .actions { display: flex; flex-wrap: wrap; gap: 0 22px; }
 
 /* Accueil : la piste */
-#page > .piste { margin: 0; background: var(--sol); color: #fff; border-radius: 10px; overflow: hidden; }
+/* Repliée par défaut : le résumé (chiffre, étape en cours, barre) suffit au quotidien. */
+.piste { margin: 0 0 16px; background: var(--sol); color: #fff; border-radius: 10px; overflow: hidden; }
+.piste > summary { list-style: none; cursor: pointer; min-height: 44px; font-weight: inherit; }
+.piste > summary::-webkit-details-marker { display: none; }
+.piste-barre { flex-basis: 100%; height: 8px; margin-top: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--balise) calc(var(--fait) * 100%), rgba(255, 255, 255, .25) 0); }
+.piste-voir { flex-basis: 100%; margin-top: 8px; color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.piste .si-ouvert, .piste[open] .si-ferme { display: none; }
+.piste[open] .si-ouvert { display: inline; }
+.couloir.finie i { display: none; }
+.couloir-ok { display: inline-block; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--balise); color: var(--encre); font-size: 14px; font-weight: 800; line-height: 22px; text-align: center; }
+.couloir.finie .couloir-nb { color: var(--balise); font-weight: 650; }
 #page > .bloc-appel { margin: 0 0 20px; background: var(--feuille); border: 2px solid var(--action); border-radius: 10px; padding: 18px; display: grid; gap: 12px; justify-items: start; }
 .piste-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 18px 18px 16px; }
-.piste-tete h2 { font-size: 38px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.piste-tete h2 { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .piste-tete b { color: var(--balise); }
 .couloir { position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 11px 18px 27px; border-top: 2px solid #fff; background: linear-gradient(90deg, var(--sol-clair) calc(var(--fait) * 100%), transparent 0); }
 .couloir-nom { font-weight: 600; }
@@ -69,7 +79,8 @@ thead th { font-size: 14px; color: var(--encre-2); padding: 8px; vertical-align:
 th:first-child { text-align: left; padding-left: 0; }
 
 /* Listes */
-.titre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 8px; }
+/* Sur téléphone, le bouton passe toujours sous le titre, au même endroit sur chaque page. */
+.titre { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
 .titre h2 { font-size: 26px; }
 .filtres { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .filtres input { grid-column: 1 / -1; }
@@ -164,6 +175,7 @@ label.lien { display: inline-block; font-size: 16px; }
 
 @media (min-width: 700px) {
   main#page { padding-top: 28px; }
+  .titre { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
   nav a { padding-inline: 14px; }
   .filtres { grid-template-columns: 2fr 1fr 1fr; }
   .filtres input { grid-column: auto; }
@@ -322,7 +334,7 @@ a.couloir:hover .couloir-nom { text-decoration: underline; }
 .etape-nb { flex: none; font-size: 15px; font-weight: 600; color: var(--encre-2); font-variant-numeric: tabular-nums; }
 .etape-nb.fini { color: var(--action); }
 .etape-crea .corps b { font-weight: 500; }
-.etape-crea .lien.petit { min-height: 32px; padding: 4px 0; font-size: 14px; }
+.etape-crea .lien.petit { min-height: 44px; padding: 10px 0; font-size: 14px; }
 .pas-nous .corps b { color: var(--encre-2); }
 table.statuts { margin: 4px 0 10px; }
 .source { margin-top: 24px; }
@@ -384,6 +396,21 @@ dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; 
 .avancer h2 { margin-top: 0; }
 .avancer h3 { font-size: 16px; margin: 12px 0 4px; }
 .avancer-q { font-style: italic; color: var(--encre-2); }
-.avancer ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
-.avancer ul { margin: 4px 0 0; padding-left: 18px; }
-.avancer li .qui { margin-left: 6px; }
+.avancer-groupe { margin-top: 14px; }
+.avancer-groupe h3 { margin: 0 0 2px; font-size: 15px; color: var(--encre-2); font-weight: 650; }
+.avancer .suites { margin: 0; padding: 0; }
+.avancer .suites li { border-top: 1px solid var(--trait); }
+.avancer .suites li:last-child { border-bottom: 1px solid var(--trait); }
+/* Une ligne entière à toucher, sans soulignement, avec une flèche. */
+.suite { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 0; border: 0; background: none; color: var(--encre); text-align: left; text-decoration: none; font-weight: 550; }
+.suite > span:first-child { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.suite::after { content: '›'; flex: none; color: var(--action); font-size: 24px; line-height: 1; }
+.suite:hover > span:first-child { text-decoration: underline; }
+.suite .qui { flex: none; color: var(--encre-2); font-size: 14px; font-weight: 500; }
+.avancer > .petit { margin-top: 12px; }
+
+/* Supprimer un outil : en bas de sa page. */
+.pied-outil { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--trait); }
+.creation-accueil { margin-top: 32px; }
+#page > :first-child { margin-top: 0; }
+#page > .bloc-appel:not(:first-child) { margin-top: 32px; }
