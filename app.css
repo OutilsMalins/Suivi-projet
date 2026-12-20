@@ -445,3 +445,20 @@ dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; 
 .c-statut h4 { margin: 0; font-size: 17px; }
 .c-statut .petit { margin: 0; }
 @media (min-width: 700px) { .c-statuts { grid-template-columns: 1fr 1fr; } }
+
+/* Messages */
+nav .nombre { display: inline-block; min-width: 20px; margin-left: 4px; padding: 0 6px; border-radius: 10px; background: var(--balise); color: var(--encre); font-size: 13px; font-weight: 750; text-align: center; line-height: 20px; }
+.discret { color: var(--encre-2); font-weight: 500; }
+.retour { margin-bottom: 8px; }
+.fil { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.fil .jour { align-self: center; margin: 10px 0 2px; color: var(--encre-2); font-size: 13px; font-weight: 600; }
+.msg { align-self: flex-start; max-width: min(85%, 60ch); background: var(--feuille); border: 1px solid var(--trait); border-radius: 12px 12px 12px 4px; padding: 8px 12px; }
+.msg.mien { align-self: flex-end; background: #e2f1ec; border-color: #bcdcd2; border-radius: 12px 12px 4px 12px; }
+.msg .de { display: block; font-size: 13px; font-weight: 700; color: var(--action); }
+.msg p { white-space: pre-line; }
+.msg .heure { display: block; margin-top: 2px; font-size: 12px; color: var(--encre-2); text-align: right; }
+.msg .heure .lien { font-size: 13px; min-height: 32px; padding: 6px 0; }
+.ecrire { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: flex-end; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--fond); border-top: 1px solid var(--trait); }
+.ecrire textarea { flex: 1; min-height: 48px; max-height: 40vh; resize: vertical; border: 1px solid var(--trait); border-radius: 10px; padding: 10px 12px; background: var(--feuille); }
+.ecrire .plein { flex: none; }
+.actions-ligne { margin-top: 4px; }

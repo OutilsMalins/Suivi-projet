@@ -426,6 +426,46 @@ with sync_playwright() as p:
     c2 = lis_copie(); aller('equipe'); g.wait_for_selector('#arreterAuto'); g.click('#arreterAuto'); att('Copie automatique arrêtée'); aller('accueil'); g.reload(); att('1 sur 37'); g.wait_for_timeout(300)
     aller('equipe'); g.wait_for_selector('#choisirDossier'); ok('copie automatique arrêtée : plus de copie', lis_copie() == c2 and 'Choisir le dossier' in g.inner_text('#auto'))
 
+    # Clients : une entreprise, son statut, un échange noté avec la date et le prénom
+    aller('clients'); g.click('#ajouter'); g.wait_for_selector('#fFiche'); g.fill('#fFiche [name=nom]', 'Boulangerie Test'); g.fill('#fFiche [name=ville]', 'Lille')
+    g.select_option('#fFiche [name=statut]', 'Contactée'); g.fill('#fFiche [name=contact]', 'La gérante'); g.click('#fFiche .fiche-pied .plein'); att('Boulangerie Test', '#lignes')
+    cl = list(docs('clients').values()); ok('clients : entreprise ajoutée avec son statut, rangée sous « Contactée »', len(cl) == 1 and cl[0]['statut'] == 'Contactée' and cl[0]['ville'] == 'Lille' and 'Contactée' in g.inner_text('#lignes .groupe h3'))
+    g.click('[data-echange]'); g.wait_for_selector('#fTexte'); g.fill('#fTexte textarea', 'Appel : intéressée,\nrappeler en mars'); g.click('#fTexte .plein'); att('Dernier échange', '#lignes')
+    e1 = list(docs('clients').values())[0]['echanges']; ok('clients : échange noté en haut, avec la date et le prénom', e1.endswith('– Alix : Appel : intéressée, rappeler en mars') and e1.count('\n') == 0)
+    g.click('[data-echange]'); g.fill('#fTexte textarea', 'Rendez-vous pris'); g.click('#fTexte .plein'); g.wait_for_timeout(120)
+    e2 = list(docs('clients').values())[0]['echanges']; ok('clients : le plus récent en haut, l’ancien gardé', e2.split('\n')[0].endswith('Alix : Rendez-vous pris') and e2.split('\n')[1] == e1)
+    # Messages : à toute l'équipe, puis à deux
+    tous = lambda pre: {k: json.loads(v) for k, v in g.evaluate('FAUX.docs()').items() if k.startswith(pre)}
+    g.evaluate("()=>{const e=JSON.parse(localStorage.faux);e.comptes['carole@test.fr']={p:'motdepasse',verifie:true};e.docs['membres/carole@test.fr']=JSON.stringify({nom:'Carole',role:'editeur'});localStorage.faux=JSON.stringify(e);FAUX.relance()}")
+    aller('messages'); att('Carole', '#convs'); ok('messages : une conversation d’équipe et une par personne', g.locator('#convs [data-conv]').count() == 3 and 'Toute l’équipe' in g.inner_text('#convs'))
+    g.click('[data-conv=equipe]'); g.fill('#texteMsg', 'Bonjour à tous'); g.click('#fMessage .plein'); att('Bonjour à tous', '#fil')
+    md = list(tous('discussion/').values()); ok('message à l’équipe : enregistré au nom d’Alix', len(md) == 1 and md[0]['de'] == 'alix@test.fr' and md[0]['par'] == 'Alix' and g.input_value('#texteMsg') == '')
+    g.click('#retourConv'); g.click('[data-conv="alix@test.fr,basile@test.fr"]'); att('Seuls vous et Basile', '#page'); g.fill('#texteMsg', 'Coucou Basile, rien que pour toi'); g.press('#texteMsg', 'Control+Enter'); att('rien que pour toi', '#fil')
+    ok('message à deux : rangé sous la paire d’adresses', len(tous('prives/alix@test.fr,basile@test.fr/messages/')) == 1)
+    DROITS = """async()=>{const r=async p=>{try{await p;return 'ok'}catch(e){return e.code}};const db=firebase.firestore(),q=c=>new Promise(ok=>db.collection(c).onSnapshot(()=>ok('ok'),e=>ok(e.code)));
+      const id=Object.keys(FAUX.docs()).find(k=>k.startsWith('discussion/')).split('/')[1];
+      return [await r(BASE.ecris('discussion','x1',{texte:'faux',de:'basile@test.fr',par:'Basile',le:1})), await q('prives/basile@test.fr,carole@test.fr/messages'),
+        await r(BASE.modifie('discussion',id,{texte:'changé'})), await r(BASE.ecris('prives/basile@test.fr,carole@test.fr/messages','x2',{texte:'intrus',de:'alix@test.fr',par:'Alix',le:1}))]}"""
+    ok('droits : pas de message au nom d’un autre, pas de lecture ni d’écriture dans une conversation à deux des autres, pas de modification', g.evaluate(DROITS) == ['permission-denied'] * 4)
+    # Basile ouvre l'appli : les messages non lus sont annoncés, le nombre est sur l'onglet
+    sortir(); compte('basile@test.fr', False); g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes')
+    ok('Basile : messages non lus en tête des nouveautés', g.inner_text('#fNouveautes section h3') == 'Messages' and 'Toute l’équipe' in pn and 'Alix : Bonjour à tous' in pn and 'rien que pour toi' in pn)
+    ok('Basile : 2 non lus sur l’onglet Messages', g.inner_text('nav a[data-o=messages] .nombre') == '2')
+    g.click('#fNouveautes [data-conv="alix@test.fr,basile@test.fr"]'); att('rien que pour toi', '#fil'); g.wait_for_timeout(120)
+    ok('conversation ouverte : marquée lue, il reste 1 non lu', g.inner_text('nav a[data-o=messages] .nombre') == '1' and tous('reglages/lus')['reglages/lus'].get('l_basile_test_fr__alix_test_fr', 0) > 0)
+    g.fill('#texteMsg', 'Message à effacer'); g.click('#fMessage .plein'); att('Message à effacer', '#fil'); g.click('#fil [data-suppr]'); att('Message supprimé')
+    ok('Basile supprime son message', len(tous('prives/alix@test.fr,basile@test.fr/messages/')) == 1 and 'Message à effacer' not in g.inner_text('#fil'))
+    aller('accueil'); g.evaluate("()=>{const e=JSON.parse(localStorage.faux);e.docs['discussion/m9']=JSON.stringify({texte:'On se voit jeudi ?',de:'alix@test.fr',par:'Alix',le:Date.now()});localStorage.faux=JSON.stringify(e);FAUX.relance()}")
+    att('Alix à l’équipe : On se voit jeudi ?', '#avis'); g.click('#avis button'); att('On se voit jeudi ?', '#fil'); g.wait_for_timeout(120)
+    ok('appli ouverte : un message arrive, une bulle le dit et l’ouvre, tout est lu', 'Toute l’équipe' in g.inner_text('#page h2') and not g.query_selector('nav a[data-o=messages] .nombre'))
+    # Carole ne voit pas la conversation d'Alix et Basile
+    sortir(); compte('carole@test.fr', False); g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes'); g.click('#fNouveautes .plein')
+    aller('messages'); att('Basile', '#convs'); ok('Carole : elle voit l’équipe, pas le message privé', 'On se voit jeudi' in pn and 'Toute l’équipe' in pn and 'rien que pour toi' not in pn and 'rien que pour toi' not in g.inner_text('#convs'))
+    # Règles Firebase pas encore publiées : l'appli marche, Clients et Messages le disent
+    aller('accueil'); g.evaluate("localStorage.fauxRefuse='[\"clients\",\"discussion\",\"prives\"]'"); g.reload(); att('sur 37')
+    aller('messages'); att('ne marchent pas encore'); aller('clients'); att('ne marche pas encore'); ok('règles pas publiées : l’appli reste ouverte, Clients et Messages préviennent', True)
+    aller('accueil'); g.evaluate("localStorage.removeItem('fauxRefuse')"); g.reload(); g.wait_for_selector('#fNouveautes'); ok('règles publiées : les messages non lus de Carole reviennent', 'Toute l’équipe' in g.inner_text('#fNouveautes')); g.click('#fNouveautes .plein')
+
     # retrait de Basile pendant qu'il est connecté
     sortir(); compte('basile@test.fr', False); att('1 sur 37')
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux);delete e.docs['membres/basile@test.fr'];localStorage.faux=JSON.stringify(e);FAUX.relance()}"); att('Pas encore d’invitation'); ok('personne retirée : accès coupé tout de suite', True)

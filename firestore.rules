@@ -32,10 +32,28 @@ service cloud.firestore {
     match /questions/{id}    { allow read, write: if equipe(); }
     match /bibliotheque/{id} { allow read, write: if equipe(); }
     match /brouillons/{id}   { allow read, write: if equipe(); }
+    match /clients/{id}      { allow read, write: if equipe(); }
     match /reglages/{id}     { allow read, write: if equipe(); }
     match /fichiers/{id} {
       allow read, write: if equipe();
       match /morceaux/{n} { allow read, write: if equipe(); }
+    }
+
+    // Les messages à toute l'équipe : chacun écrit en son nom et ne supprime que les siens. Pas de modification.
+    function message() {
+      return request.resource.data.de == monMail() && request.resource.data.texte is string
+        && request.resource.data.texte.size() <= 4000;
+    }
+    match /discussion/{id} {
+      allow read: if equipe();
+      allow create: if equipe() && message();
+      allow delete: if equipe() && resource.data.de == monMail();
+    }
+    // Les messages entre deux personnes : rangés sous « adresse1,adresse2 ». Seules ces deux personnes les voient.
+    match /prives/{paire}/messages/{id} {
+      allow read: if equipe() && monMail() in paire.split(',');
+      allow create: if equipe() && monMail() in paire.split(',') && message();
+      allow delete: if equipe() && resource.data.de == monMail();
     }
 
     // Tout le reste est interdit (c'est le réglage par défaut de Firestore).

@@ -25,13 +25,19 @@
     async signInWithEmailAndPassword(m, p) { m = m.toLowerCase(); const c = lis().comptes[m]; if (!c || c.p !== p) throw erreur('auth/invalid-credential'); ouvre(m); },
     async sendPasswordResetEmail() {}, async signOut() { ecoutes = []; ouvre(null); } };
 
-  function droit(action, chemin) {
+  // action : get, list, create, update ou delete. nouveau : ce qui va être écrit ; ancien : ce qui était là.
+  function droit(action, chemin, nouveau, ancien) {
     const m = lis().session, connecte = !!m && moi.jeton, createur = connecte && m === CREATEUR;
     const equipe = createur || (connecte && !!lis().docs['membres/' + m]);
-    const [c, id] = chemin.split('/');
+    const [c, id, sous] = chemin.split('/'), lire = action === 'get' || action === 'list';
+    const message = () => !!nouveau && nouveau.de === m && typeof nouveau.texte === 'string' && nouveau.texte.length <= 4000;
+    const ecrire = () => action === 'create' ? message() : action === 'delete' && !!ancien && ancien.de === m;
     let ok = false;
-    if (c === 'membres') ok = action === 'write' ? createur : action === 'list' ? equipe : connecte && (m === id || equipe);
-    else if (['demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'reglages', 'fichiers'].includes(c)) ok = equipe;
+    if (c === 'membres') ok = !lire ? createur : action === 'list' ? equipe : connecte && (m === id || equipe);
+    else if (['demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'clients', 'reglages', 'fichiers'].includes(c)) ok = equipe;
+    else if (c === 'discussion') ok = equipe && (lire || ecrire());
+    else if (c === 'prives' && sous === 'messages') ok = equipe && (action === 'delete' ? ecrire() : id.split(',').includes(m) && (lire || ecrire()));
+    if (window.FAUX && FAUX.refuse && FAUX.refuse.includes(c)) ok = false;
     if (!ok) throw erreur('permission-denied');
   }
   const liste = c => Object.entries(lis().docs).filter(([k]) => k.startsWith(c + '/') && k.split('/').length === c.split('/').length + 1).map(([k, t]) => ({ id: k.split('/').pop(), data: () => decode(t) }));
@@ -39,12 +45,13 @@
   const ecrit = (k, t) => { const e = lis(); if (t === null) delete e.docs[k]; else { if (t.length * 0.75 > 1048576) throw erreur('invalid-argument'); e.docs[k] = t; } garde(e); };
   const doc = k => ({ id: k.split('/').pop(), chemin: k, collection: c => coll(k + '/' + c),
     async get() { await pause(); droit('get', k); const t = lis().docs[k]; return { exists: t !== undefined, data: () => decode(t) }; },
-    async set(d, o) { await pause(); droit('write', k); const t = lis().docs[k]; ecrit(k, code(o && o.merge && t !== undefined ? Object.assign(decode(t), d) : d)); previens(); },
-    async update(d) { await pause(); droit('write', k); const t = lis().docs[k]; if (t === undefined) throw erreur('not-found'); ecrit(k, code(Object.assign(decode(t), d))); previens(); },
-    async delete() { await pause(); droit('write', k); ecrit(k, null); previens(); } });
+    async set(d, o) { await pause(); const t = lis().docs[k]; droit(t === undefined ? 'create' : 'update', k, d, t && decode(t)); ecrit(k, code(o && o.merge && t !== undefined ? Object.assign(decode(t), d) : d)); previens(); },
+    async update(d) { await pause(); const t = lis().docs[k]; droit('update', k, d, t && decode(t)); if (t === undefined) throw erreur('not-found'); ecrit(k, code(Object.assign(decode(t), d))); previens(); },
+    async delete() { await pause(); const t = lis().docs[k]; droit('delete', k, null, t && decode(t)); ecrit(k, null); previens(); } });
   const coll = c => ({ doc: id => doc(c + '/' + (id || 'a' + Math.random().toString(36).slice(2))),
     onSnapshot(f, err) { const e = { c, f, err }; ecoutes.push(e); setTimeout(() => { try { droit('list', c + '/x'); f({ docs: liste(c) }); } catch (x) { err(x); } }, 0); return () => { ecoutes = ecoutes.filter(x => x !== e); }; } });
   const db = { collection: coll, enablePersistence: async () => {}, batch() { const l = []; return { set: (d, v) => l.push(() => d.set(v)), update: (d, v) => l.push(() => d.update(v)), delete: d => l.push(() => d.delete()), commit: async () => { for (const f of l) await f(); } }; } };
   window.firebase = { initializeApp() {}, auth: () => auth, firestore: Object.assign(() => db, { Blob: Octets }) };
-  window.FAUX = { confirme: m => { const e = lis(); e.comptes[m].verifie = true; garde(e); }, docs: () => lis().docs, relance: previens };
+  // FAUX.refuse : collections refusées, pour imiter des règles pas encore publiées.
+  window.FAUX = { refuse: JSON.parse(localStorage.fauxRefuse || '[]'), confirme: m => { const e = lis(); e.comptes[m].verifie = true; garde(e); }, docs: () => lis().docs, relance: previens };
 })();

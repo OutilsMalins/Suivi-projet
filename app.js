@@ -7,6 +7,7 @@ const STATUTS = {
   rendezvous: ['À prendre', 'À confirmer', 'Confirmé', 'Fait', 'Annulé'],
   questions: ['Ouverte', 'Tranchée', 'Reportée'],
   brouillons: ['Idée', 'Brouillon', 'À tester', 'Validé', 'Abandonné'],
+  clients: ['Piste', 'Contactée', 'Rendez-vous', 'Proposition envoyée', 'Pilote', 'Client', 'Pas intéressée'],
   fiabilite: ['Sûr', 'Estimation', 'À vérifier', 'À mettre à jour']
 };
 const TEINTE = {
@@ -14,6 +15,7 @@ const TEINTE = {
   'À prendre': 'gris', 'À confirmer': 'orange', 'Confirmé': 'bleu', 'Annulé': 'rouge',
   'Ouverte': 'orange', 'Tranchée': 'vert', 'Reportée': 'gris',
   'Idée': 'gris', 'Brouillon': 'jaune', 'À tester': 'bleu', 'Validé': 'vert', 'Abandonné': 'rouge',
+  'Piste': 'gris', 'Contactée': 'jaune', 'Rendez-vous': 'bleu', 'Proposition envoyée': 'orange', 'Pilote': 'bleu', 'Client': 'vert', 'Pas intéressée': 'rouge',
   'Sûr': 'vert', 'Estimation': 'jaune', 'À vérifier': 'orange', 'À mettre à jour': 'rouge'
 };
 // t : texte, long, date, heure, statut (liste fixe), choix (liste + « Autre… »), crea (une ou plusieurs étapes de la création, clés séparées par une espace, voir CREATION)
@@ -55,10 +57,19 @@ const ONGLETS = {
       ['nom', 'Outil', 'texte'], ['statut', 'État', 'statut'], ['qui', 'Qui s’en occupe', 'choix'],
       ['but', 'À quoi ça sert', 'long'], ['manque', 'Ce qui manque', 'long'], ['lien', 'Lien', 'texte'],
       ['remarques', 'Vos remarques', 'long'], ['crea', 'Étapes de la création', 'crea']]
+  },
+  clients: {
+    nom: 'Clients', ajout: 'Ajouter un client', un: 'Client', groupe: 'statut', statut: 'statut',
+    aide: 'Les entreprises qui pourraient devenir clientes. Après un appel ou un rendez-vous, touchez « Noter un échange » : la date et votre prénom s’ajoutent seuls. N’écrivez que des coordonnées professionnelles.',
+    champs: [
+      ['nom', 'Entreprise', 'texte'], ['ville', 'Ville', 'texte'], ['taille', 'Taille ou secteur', 'texte'],
+      ['statut', 'Où on en est', 'statut'], ['contact', 'Personne à contacter', 'texte'], ['coordonnees', 'Comment la joindre (pro)', 'texte'],
+      ['action', 'Prochaine action', 'long'], ['pourLe', 'Pour le', 'date'], ['qui', 'Qui s’en occupe', 'choix'],
+      ['echanges', 'Historique des échanges', 'long']]
   }
 };
-const ORDRE = ['accueil', 'reunions', 'demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
-const NOMS = { accueil: 'Accueil', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
+const ORDRE = ['accueil', 'messages', 'reunions', 'demarches', 'rendezvous', 'clients', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
+const NOMS = { accueil: 'Accueil', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
 
@@ -123,7 +134,10 @@ function enregistre(promesse, ok) {
 const enregistreSansBruit = promesse => { promesse.catch(() => {}); };
 
 /* ---------- État ---------- */
-const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {} };
+const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {}, refus: {},
+  ecoutesMsg: null, messages: {}, msgCharge: {}, msgRefus: false, lusIci: {}, conv: null };
+// Onglets ajoutés après coup : tant que les règles Firebase ne sont pas publiées, ils affichent un message au lieu de tout bloquer.
+const NOUVEAUX = ['clients'];
 COLLS.forEach(c => { etat.donnees[c] = []; });
 const D = c => etat.donnees[c];
 const reglages = () => D('reglages').find(r => r.id === 'app') || {};
@@ -158,7 +172,7 @@ function options(coll, champ) {
   return [...new Set(base.concat(vus))];
 }
 const listeStatuts = (coll, champ) => champ === 'fiabilite' ? STATUTS.fiabilite : STATUTS[coll];
-const enRetard = d => d.pourLe && d.pourLe < aujourdhui() && d.statut !== 'Fait';
+const enRetard = d => d.pourLe && d.pourLe < aujourdhui() && !['Fait', 'Client', 'Pas intéressée'].includes(d.statut);
 
 /* ---------- Connexion ---------- */
 function cadreEntree(contenu) {
@@ -231,6 +245,7 @@ async function entrer() {
 }
 function arreter() {
   etat.arrets.forEach(f => f()); etat.arrets = [];
+  Object.values(etat.ecoutesMsg || {}).forEach(f => f()); etat.ecoutesMsg = null;
   COLLS.forEach(c => { etat.donnees[c] = []; }); etat.charge = {};
   if (fiche.open) fiche.close();
 }
@@ -243,21 +258,26 @@ function demarrer() {
   etat.depuisLocal = Number(retenir(vu)) || 0; retenir(vu, String(Date.now()));
   etat.depuis = etat.depuisLocal || Date.now() - 7 * 864e5;
   etat.ouvertLe = Date.now(); etat.nouveautesFaites = false; etat.signales = new Set();
-  etat.copie = {};
+  etat.copie = {}; etat.refus = {};
+  etat.ecoutesMsg = {}; etat.messages = {}; etat.msgCharge = {}; etat.msgRefus = false; etat.lusIci = {}; etat.conv = null;
   cadre();
+  ecouterMessages();
   etat.arrets = COLLS.map(c => B.ecoute(c, liste => {
     etat.donnees[c] = liste.sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
     etat.charge[c] = true;
     if (c === 'membres') {
       const m = liste.find(x => x.id === etat.qui.mail);
       if (m) etat.moi = m;
+      ecouterMessages();
     }
     actualiser(c);
+    if (c === 'membres' || c === 'reglages') badgeMessages();
     if (c === 'fichiers' && etat.vueNotes) etat.vueNotes();
     nouveautes(); signalerPourMoi(c);
     copieAuto();
   }, e => {
-    if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
+    if (e.code === 'permission-denied' && NOUVEAUX.includes(c)) { etat.refus[c] = true; etat.charge[c] = true; actualiser(c); nouveautes(); copieAuto(); }
+    else if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
   }));
 }
 
@@ -291,6 +311,7 @@ function page() {
   });
   $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
+  else if (o === 'messages') { etat.conv = etat.convVoulue || null; etat.convVoulue = null; pageMessages(); }
   else if (o === 'fichiers') pageFichiers();
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
@@ -307,6 +328,7 @@ function actualiser(c) {
   const o = etat.onglet;
   if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
+  else if (o === 'messages') { if (c === 'membres') { if (etat.conv) fil(); else listeConv(); } }
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
   else if (o === 'creation') { if (['reglages', 'demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep],[data-moi]')) etat.creaEnAttente = true; else pageCreation(); } }
@@ -710,10 +732,10 @@ function pageAccueil() {
 }
 /* Ce que les autres ont changé (les suppressions de lignes n'y sont pas : elles ne laissent pas de trace). */
 // Chaque ligne dit qui a fait quoi : « Basile a modifié 2 démarches ».
-const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', fichiers: 'le fichier', reunions: 'Réunion', idees: 'Idée' };
-const UN1 = { demarches: 'une démarche', rendezvous: 'un rendez-vous', questions: 'une question', bibliotheque: 'une info', brouillons: 'une idée d’outil', fichiers: 'un fichier', reunions: 'une réunion', idees: 'une idée' };
+const UN = { demarches: 'Démarche', rendezvous: 'Rendez-vous', questions: 'Question', bibliotheque: 'Info', brouillons: 'Idée d’outil', clients: 'Client', fichiers: 'le fichier', reunions: 'Réunion', idees: 'Idée' };
+const UN1 = { demarches: 'une démarche', rendezvous: 'un rendez-vous', questions: 'une question', bibliotheque: 'une info', brouillons: 'une idée d’outil', clients: 'un client', fichiers: 'un fichier', reunions: 'une réunion', idees: 'une idée' };
 const FEMININ = ['demarches', 'questions', 'bibliotheque', 'brouillons', 'reunions', 'idees'];
-const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', fichiers: 'fichiers', reunions: 'réunions', idees: 'idées' };
+const DES = { demarches: 'démarches', rendezvous: 'rendez-vous', questions: 'questions', bibliotheque: 'infos', brouillons: 'idées d’outils', clients: 'clients', fichiers: 'fichiers', reunions: 'réunions', idees: 'idées' };
 const nomOutil = id => FOURNIS[id] || (tableau(id) || {}).nom || 'un outil';
 function faitQuoi(c) {
   const n = c.noms.length, qui = `<span class="qui">${ech(c.par)}</span> `, dans = ' dans ' + ech(nomOutil(c.tableau));
@@ -791,23 +813,26 @@ function blocChangements() {
 // La dernière visite de chacun est gardée dans reglages/vus (un champ par personne), pour valoir sur tous ses appareils.
 const cleVu = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
 function nouveautes() {
-  if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c])) return;
+  if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c]) || !messagesCharges()) return;
   etat.nouveautesFaites = true;
   const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0);
   if (avant) etat.depuis = avant;
   enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
   const l = avant ? changements(avant) : [];
   l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
-  if (!l.length || fiche.open) return;
+  const convs = conversations().filter(c => nonLus(c));
+  if ((!l.length && !convs.length) || fiche.open) return;
   const pourMoi = l.filter(c => c.pourMoi), autres = l.filter(c => !c.pourMoi), max = 10;
   const liste = x => `<ul class="lignes">${x.slice(0, max).map(c => ligneChangement(c, false, true)).join('')}</ul>${x.length > max ? `<p class="petit">Et ${pluriel(x.length - max, 'autre changement', 'autres changements')} : voir l’accueil.</p>` : ''}`;
   fiche.innerHTML = `<form method="dialog" id="fNouveautes"><div class="fiche-tete"><h2>Les nouveautés</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps"><p class="petit">Ce que les autres ont fait depuis votre dernière visite, le ${ech(quand(avant))}.</p>
+    <div class="fiche-corps"><p class="petit">${avant ? `Ce que les autres ont fait depuis votre dernière visite, le ${ech(quand(avant))}.` : 'Les messages que vous n’avez pas encore lus.'}</p>
+    ${convs.length ? `<section class="nouveautes-moi"><h3>Messages</h3><ul class="lignes">${convs.map(ligneConv).join('')}</ul></section>` : ''}
     ${pourMoi.length ? `<section class="nouveautes-moi"><h3>Pour vous</h3>${liste(pourMoi)}</section>` : ''}
     ${autres.length ? `<section><h3>${pourMoi.length ? 'Le reste' : 'Dans l’équipe'}</h3>${liste(autres)}</section>` : ''}</div>
     <div class="fiche-pied"><span></span><button class="plein">J’ai vu</button></div></form>`;
   $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
   fiche.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { fiche.close(); allerVers(b); }; });
+  fiche.querySelectorAll('[data-conv]').forEach(b => { b.onclick = () => { fiche.close(); ouvrirConv(b.dataset.conv); }; });
   fiche.showModal();
 }
 // Appli ouverte : quand quelqu'un met à votre nom une démarche, une question…, un message le dit.
@@ -821,6 +846,141 @@ function signalerPourMoi(c) {
   dire(l.length > 1 ? `${l.length} ${DES[c]} à votre nom ont changé.` : `${x.majPar} a ${neuf ? 'ajouté' : 'modifié'} ${UN1[c]} à votre nom : ${x.nom}`,
     'Voir', () => { if (l.length > 1) { etat.filtres[c] = { qui: moi }; location.hash = c; } else ouvrir(c, x); });
 }
+/* ---------- Messages : une conversation pour toute l'équipe, et une conversation à deux par paire ---------- */
+// Toute l'équipe : collection « discussion ». À deux : « prives/<adresse1>,<adresse2>/messages », adresses triées ;
+// les règles Firebase ne laissent lire ces messages qu'aux deux personnes de la paire.
+// Chaque message : { texte, de (adresse), par (prénom), le (date) }. On ne modifie pas un message ; on peut supprimer les siens.
+// Ce qui a été lu : reglages/lus, un champ par personne et par conversation (la date du dernier message vu).
+// Les messages ne sont pas dans la copie de secours.
+const paire = mail => [etat.qui.mail, mail].sort().join(',');
+const cheminConv = conv => conv === 'equipe' ? 'discussion' : `prives/${conv}/messages`;
+const autreDe = conv => conv.split(',').find(m => m !== etat.qui.mail) || '';
+const nomDeMail = m => (D('membres').find(x => x.id === m) || {}).nom || m;
+const nomConv = conv => conv === 'equipe' ? 'Toute l’équipe' : nomDeMail(autreDe(conv));
+const conversations = () => ['equipe'].concat(D('membres').filter(m => m.id !== etat.qui.mail).map(m => paire(m.id)));
+const msgs = conv => etat.messages[conv] || [];
+const cleLu = conv => 'l_' + cleAvis(etat.qui.mail) + '__' + (conv === 'equipe' ? 'equipe' : cleAvis(autreDe(conv)));
+const luJusque = conv => Math.max(Number(objet('lus')[cleLu(conv)]) || 0, etat.lusIci[conv] || 0);
+const nonLus = conv => msgs(conv).filter(x => x.de !== etat.qui.mail && x.le > luJusque(conv)).length;
+const messagesCharges = () => etat.msgRefus || (!!etat.charge.membres && conversations().every(c => etat.msgCharge[c]));
+const apercuTexte = t => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > 80 ? t.slice(0, 78) + '…' : t; };
+const auteur = x => x.de === etat.qui.mail ? 'Vous' : (D('membres').find(m => m.id === x.de) || {}).nom || x.par || x.de;
+
+// Une écoute par conversation. Appelé au départ, puis chaque fois que la liste des personnes change.
+function ecouterMessages() {
+  if (!etat.ecoutesMsg) return;
+  conversations().forEach(conv => {
+    if (etat.ecoutesMsg[conv]) return;
+    etat.ecoutesMsg[conv] = B.ecoute(cheminConv(conv), l => {
+      etat.messages[conv] = l.sort((a, b) => (a.le || 0) - (b.le || 0));
+      etat.msgCharge[conv] = true;
+      arriveMessages(conv);
+    }, e => {
+      etat.msgCharge[conv] = true;
+      if (e.code === 'permission-denied') etat.msgRefus = true; else dire(messageErreur(e));
+      arriveMessages(conv);
+    });
+  });
+}
+function arriveMessages(conv) {
+  badgeMessages();
+  if (etat.onglet === 'messages' && $('#page')) { if (etat.msgRefus) pageMessages(); else if (etat.conv === conv) fil(); else if (!etat.conv) listeConv(); }
+  signalerMessages(conv);
+  nouveautes();
+}
+function badgeMessages() {
+  const a = $('nav a[data-o="messages"]');
+  if (!a || !etat.ecoutesMsg) return;
+  const n = etat.msgRefus || !etat.charge.reglages ? 0 : conversations().reduce((t, c) => t + nonLus(c), 0);
+  a.innerHTML = 'Messages' + (n ? ` <span class="nombre" aria-label="${pluriel(n, 'non lu', 'non lus')}">${n}</span>` : '');
+}
+// Appli ouverte : un message arrive d'une autre personne, une bulle le dit (sauf si la conversation est déjà sous vos yeux).
+function signalerMessages(conv) {
+  if (!etat.nouveautesFaites) return;
+  const l = msgs(conv).filter(x => x.le > etat.ouvertLe && x.de !== etat.qui.mail && !etat.signales.has('m' + x.id));
+  if (!l.length) return;
+  l.forEach(x => etat.signales.add('m' + x.id));
+  if (etat.onglet === 'messages' && etat.conv === conv && !document.hidden) return;
+  const x = l[l.length - 1];
+  dire(`${auteur(x)}${conv === 'equipe' ? ' à l’équipe' : ' vous écrit'} : ${apercuTexte(x.texte)}`, 'Voir', () => ouvrirConv(conv));
+}
+function ouvrirConv(conv) {
+  if (etat.onglet === 'messages') { etat.conv = conv; pageMessages(); }
+  else { etat.convVoulue = conv; location.hash = 'messages'; }
+}
+const ligneConv = conv => {
+  const l = msgs(conv), d = l[l.length - 1], n = nonLus(conv);
+  return `<li class="ligne"><button class="corps" data-conv="${ech(conv)}"><b>${ech(nomConv(conv))}${conv === 'equipe' ? '' : ' <span class="discret">· à deux</span>'}</b>
+    <span class="infos">${n ? `<span class="pastille rouge">${pluriel(n, 'nouveau', 'nouveaux')}</span>` : ''}${d ? `<span>${ech(auteur(d) + ' : ' + apercuTexte(d.texte))}</span><span>${quand(d.le)}</span>`
+      : `<span>${etat.msgCharge[conv] ? 'Pas encore de message' : 'Chargement…'}</span>`}</span></button></li>`;
+};
+function pageMessages() {
+  const p = $('#page');
+  if (etat.msgRefus) {
+    p.innerHTML = `<div class="titre"><h2>Messages</h2></div><p class="bloc-appel">Les messages ne marchent pas encore : le créateur de l’appli doit publier les nouvelles règles dans la console Firebase (Firestore Database, Règles).</p>`;
+    return;
+  }
+  if (etat.conv && !conversations().includes(etat.conv)) etat.conv = null;
+  if (!etat.conv) {
+    p.innerHTML = `<div class="titre"><h2>Messages</h2></div>
+      <p class="aide">Écrivez à toute l’équipe, ou à une seule personne : une conversation à deux n’est vue que par vous deux. L’appli ne prévient pas sur le téléphone : le nombre de messages non lus s’affiche sur l’onglet.</p>
+      <ul class="lignes" id="convs"></ul>`;
+    listeConv(); return;
+  }
+  const conv = etat.conv, nom = nomConv(conv);
+  p.innerHTML = `<p class="retour"><button class="lien" id="retourConv">← Toutes les conversations</button></p>
+    <div class="titre"><h2>${ech(nom)}</h2></div>
+    <p class="aide">${conv === 'equipe' ? 'Toute l’équipe voit ces messages.' : `Seuls vous et ${ech(nom)} voyez ces messages.`}</p>
+    <div id="fil" class="fil"></div>
+    <form id="fMessage" class="ecrire"><textarea id="texteMsg" rows="2" maxlength="4000" placeholder="Votre message" aria-label="Votre message à ${ech(nom)}"></textarea><button class="plein">Envoyer</button></form>`;
+  $('#retourConv').onclick = () => { etat.conv = null; pageMessages(); scrollTo(0, 0); };
+  const f = $('#fMessage'), t = $('#texteMsg');
+  t.onkeydown = ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); f.requestSubmit(); } };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const texte = t.value.trim();
+    if (!texte) { t.focus(); return; }
+    const c = cheminConv(conv);
+    enregistre(B.ecris(c, B.nouvelId(c), { texte, de: etat.qui.mail, par: monNom(), le: Date.now() }));
+    t.value = ''; t.focus(); etat.filEnBas = true;
+  };
+  etat.filEnBas = true;
+  fil();
+}
+function listeConv() {
+  const z = $('#convs');
+  if (!z) return;
+  z.innerHTML = conversations().map(ligneConv).join('');
+  z.querySelectorAll('[data-conv]').forEach(b => { b.onclick = () => { ouvrirConv(b.dataset.conv); scrollTo(0, 0); }; });
+}
+// Le fil d'une conversation. Les messages lus sont notés, pour que le nombre sur l'onglet baisse sur tous vos appareils.
+function fil() {
+  const z = $('#fil');
+  if (!z) return;
+  const conv = etat.conv, l = msgs(conv), moi = etat.qui.mail;
+  const enBas = etat.filEnBas || innerHeight + scrollY >= document.documentElement.scrollHeight - 80;
+  const heure = le => new Date(le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  z.innerHTML = !etat.msgCharge[conv] ? '<p class="attente">Chargement…</p>' : !l.length ? '<p class="vide">Pas encore de message. Écrivez le premier.</p>'
+    : l.map((x, i) => {
+      const jour = jourISO(new Date(x.le)), memeJour = i && jourISO(new Date(l[i - 1].le)) === jour, mien = x.de === moi;
+      return `${memeJour ? '' : `<p class="jour">${ech(dateFr(jour, true))}</p>`}<div class="msg${mien ? ' mien' : ''}">
+        ${mien || conv !== 'equipe' ? '' : `<span class="de">${ech(auteur(x))}</span>`}<p>${avecLiens(x.texte)}</p>
+        <span class="heure">${heure(x.le)}${mien ? ` · <button class="lien" data-suppr="${ech(x.id)}">Supprimer</button>` : ''}</span></div>`;
+    }).join('');
+  z.querySelectorAll('[data-suppr]').forEach(b => {
+    b.onclick = () => { if (confirm('Supprimer ce message pour tout le monde ?')) enregistre(B.supprime(cheminConv(conv), b.dataset.suppr), 'Message supprimé.'); };
+  });
+  if (enBas) scrollTo(0, document.documentElement.scrollHeight);
+  etat.filEnBas = false;
+  const der = l.length ? l[l.length - 1].le : 0;
+  if (der && !document.hidden && der > luJusque(conv)) {
+    etat.lusIci[conv] = der;
+    enregistreSansBruit(B.fusionne('reglages', 'lus', { genre: 'lus', [cleLu(conv)]: der }));
+    badgeMessages();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && etat.onglet === 'messages' && etat.conv) fil(); });
+
 function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
 
 /* ---------- Listes ---------- */
@@ -872,12 +1032,19 @@ function ligne(o, x, sauf) {
     ${x.decision ? `<p class="decision"><span class="note-t">Décision :</span> ${avecLiens(x.decision)}</p>` : x.statut === 'Tranchée' ? '<p class="note alerte">La décision n’est pas écrite.</p>' : ''}${note('', x.contexte)}</li>`;
   if (o === 'bibliotheque') return `<li class="ligne">${bouton(x.nom, `${pastille(x.fiabilite)}<span>Ajouté${x.ajouteLe ? ' le ' + dateFr(x.ajouteLe) : ''}</span>${etiquetteCrea(x.crea)}`)}
     ${note('', x.info)}${note('', x.lien)}</li>`;
+  if (o === 'clients') {
+    const ou = [x.ville, x.taille].filter(Boolean).join(' · '), dernier = String(x.echanges || '').trim().split('\n')[0];
+    return `<li class="ligne${['Client', 'Pas intéressée'].includes(x.statut) ? ' passe' : ''}">${bouton(x.nom, `${qui}${pastille(x.statut)}${ou ? `<span>${ech(ou)}</span>` : ''}${x.pourLe ? `<span class="${enRetard(x) ? 'alerte' : ''}">${enRetard(x) ? 'En retard, prévu le ' : 'Pour le '}${dateFr(x.pourLe)}</span>` : ''}`)}
+      ${note('Contact :', [x.contact, x.coordonnees].filter(Boolean).join(' – '))}${note('À faire :', x.action)}${note('Dernier échange :', dernier)}
+      <p class="actions-ligne"><button class="lien" data-echange="${ech(x.id)}">Noter un échange</button></p></li>`;
+  }
   return `<li class="ligne">${bouton(x.nom, qui + pastille(x.statut) + etiquetteCrea(x.crea, sauf))}${note('', x.but)}${note('Il manque :', x.manque)}${note('', x.lien)}${note('Remarques :', x.remarques)}</li>`;
 }
 function lignes(o) {
   const z = $('#lignes'), c = ONGLETS[o], f = etat.filtres[o] || {};
   if (!z) return;
   if (!etat.charge[o]) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  if (etat.refus[o]) { z.innerHTML = `<p class="vide alerte">Cet onglet ne marche pas encore : le créateur de l’appli doit publier les nouvelles règles dans la console Firebase (Firestore Database, Règles).</p>`; return; }
   const mots = sansAccent(f.texte).split(/\s+/).filter(Boolean);
   let l = D(o).filter(x => (!f.qui || concerne(x, f.qui)) && (!f.crea || (f.crea === '-' ? !creaDe(x.crea).length : creaDe(x.crea).includes(f.crea)))
     && (!f.statut || (f.statut === 'Pas finies' ? x.statut !== 'Fait' : x[c.statut] === f.statut))
@@ -897,7 +1064,7 @@ function lignes(o) {
     z.innerHTML = CREATION.map(e => [e.court, l.filter(x => creaDe(x.crea).includes(e.k)), e.k]).concat([['Général (sans étape)', l.filter(x => !creaDe(x.crea).length)]])
       .map(([g, m, k]) => m.length ? `<section class="groupe"><h3>${ech(g)} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x, k)).join('')}</ul></section>` : '').join('');
   } else if (c.groupe) {
-    const noms = options(o, c.groupe).concat(['']);
+    const noms = [...new Set((c.groupe === c.statut ? listeStatuts(o, c.statut) : []).concat(options(o, c.groupe)))].concat(['']);
     z.innerHTML = noms.map(g => {
       const m = l.filter(x => (x[c.groupe] || '') === g);
       return m.length ? `<section class="groupe"><h3>${ech(g || 'Sans classement')} <span>${m.length}</span></h3><ul class="lignes">${m.map(x => ligne(o, x)).join('')}</ul></section>` : '';
@@ -907,6 +1074,7 @@ function lignes(o) {
 }
 function brancherLignes(z, o) {
   z.querySelectorAll('[data-ouvre]').forEach(b => { b.onclick = () => ouvrir(o, D(o).find(x => x.id === b.dataset.ouvre)); });
+  z.querySelectorAll('[data-echange]').forEach(b => { b.onclick = () => noterEchange(D('clients').find(x => x.id === b.dataset.echange)); });
   z.querySelectorAll('[data-coche]').forEach(b => {
     b.onclick = () => {
       const d = D('demarches').find(x => x.id === b.dataset.coche), avant = d.statut, apres = avant === 'Fait' ? 'À faire' : 'Fait';
@@ -915,6 +1083,15 @@ function brancherLignes(z, o) {
       if (navigator.onLine) dire(apres === 'Fait' ? 'Marquée « Fait ».' : 'Remise à faire.', 'Annuler', () => change(avant));
     };
   });
+}
+
+// Un échange avec un client : une ligne datée, à votre nom, ajoutée en haut de l'historique.
+function noterEchange(x) {
+  if (!x) return;
+  ouvrirTexte('Noter un échange – ' + x.nom, 'Ce qui s’est dit', '', t => {
+    const l = `${dateFr(aujourdhui()) || aujourdhui()} – ${monNom()} : ${t.replace(/\s*\n\s*/g, ' ')}`, avant = (D('clients').find(y => y.id === x.id) || x).echanges;
+    enregistre(B.modifie('clients', x.id, Object.assign({ echanges: l + (avant ? '\n' + avant : '') }, signature())), 'Échange noté.');
+  }, null, 'Par exemple : appel à la responsable, intéressée, rappeler en mars. La date et votre prénom s’ajoutent seuls.');
 }
 
 /* ---------- Un rendez-vous change de date : ce qui est prévu ce jour-là suit ---------- */
@@ -980,7 +1157,7 @@ function ouvrir(o, x, defaut) {
     const v = x[k] || '';
     if (k === 'qui') return cochesQui(nom, v);
     if (t === 'crea') return cochesCrea(nom, v);
-    if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : k === 'remarque' ? 6 : 3}"${k === 'nom' ? ' required' : k === 'remarque' ? ' class="grand" placeholder="Ce qui a été fait, la réponse obtenue, un lien…"' : ''}>${ech(v)}</textarea></label>`;
+    if (t === 'long') return `<label>${nom}<textarea name="${k}" rows="${k === 'nom' ? 2 : k === 'remarque' || k === 'echanges' ? 6 : 3}"${k === 'nom' ? ' required' : k === 'remarque' ? ' class="grand" placeholder="Ce qui a été fait, la réponse obtenue, un lien…"' : k === 'echanges' ? ' class="grand" placeholder="Une ligne par échange, le plus récent en haut. Le bouton « Noter un échange » le fait pour vous."' : ''}>${ech(v)}</textarea></label>`;
     if (t === 'texte') return `<label>${nom}<input name="${k}" value="${ech(v)}"${k === 'nom' ? ' required' : ''}></label>`;
     if (t === 'date') return `<label>${nom}<input type="date" name="${k}" value="${ech(v)}"></label>`;
     if (t === 'heure') return `<label>${nom}<input type="time" name="${k}" value="${ech(v)}"></label>`;

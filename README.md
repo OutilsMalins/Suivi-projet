@@ -46,6 +46,19 @@ Chaque avis « D'accord » ou « Pas d'accord » dans un outil garde sa date (`v
 Appli ouverte : quand quelqu'un met une démarche, une question… au nom de la personne, un message le dit, avec « Voir ».
 Une réponse écrite dans les étapes de la création n'a pas de date à elle : elle apparaît comme « Réponse écrite ou changée », sans dire laquelle.
 
+## Clients (onglet Clients)
+
+Une fiche par entreprise (collection `clients`) : ville, taille ou secteur, où on en est (Piste, Contactée, Rendez-vous, Proposition envoyée, Pilote, Client, Pas intéressée), personne à contacter et comment la joindre (coordonnées professionnelles seulement), prochaine action avec sa date et qui s'en occupe, historique des échanges.
+« Noter un échange » ajoute en haut de l'historique une ligne « date – prénom : texte ». Les fiches sont rangées par statut. Elles sont dans la copie de secours et dans les nouveautés, comme les autres onglets.
+
+## Messages (onglet Messages)
+
+Une conversation pour toute l'équipe (collection `discussion`) et une conversation à deux par paire de personnes (`prives/<adresse1>,<adresse2>/messages`, adresses en minuscules et triées). Les règles ne laissent lire une conversation à deux qu'aux deux personnes de la paire.
+Un message : `{ texte, de, par, le }`. On écrit seulement à son nom, on ne modifie pas un message, on ne supprime que les siens.
+Ce qui a été lu est gardé dans `reglages/lus` (`l_<adresse>__<conversation>` = date du dernier message vu), pour valoir sur tous ses appareils. Le nombre de messages non lus s'affiche sur l'onglet ; les non lus arrivent en tête des nouveautés à l'ouverture ; appli ouverte, un message qui arrive s'affiche en bas de l'écran avec « Voir ».
+Les messages ne sont pas dans la copie de secours.
+Tant que les nouvelles règles ne sont pas publiées dans la console, les onglets Clients et Messages l'écrivent, et le reste de l'appli marche.
+
 ## Les étapes de la création (`#creation`)
 
 L'accueil montre les 7 étapes de la création d'entreprise, puis « Après : démarrer » (79 cases), d'après le guide de décembre 2026. Chaque étape commence par sa question (« La question : … »). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
@@ -88,7 +101,7 @@ L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) 
 ## Limites
 
 - Fichiers : 10 Mo maximum chacun, 1 Go en tout avec les données. Ils sont rangés dans Firestore, car Firebase Storage demande une carte bancaire.
-- Pas de notification quand l'appli est fermée (il faudrait un serveur payant). Les nouveautés s'affichent à l'ouverture, et un message apparaît si l'appli est ouverte.
+- Pas de notification quand l'appli est fermée, ni pour les messages (il faudrait un serveur payant). Les nouveautés s'affichent à l'ouverture, et un message apparaît si l'appli est ouverte.
 - Fichiers supprimés : ils restent 30 jours dans la corbeille de l'onglet Fichiers.
 - Visionner un fichier sans le télécharger (bouton « Visionner ») : PDF, images (PNG, JPG, GIF, WebP…) et textes (TXT, CSV). Un clic sur le nom l'ouvre dans l'appli. Word, Excel et les autres se téléchargent : les afficher demanderait d'envoyer le fichier à un service extérieur. Dans cette fenêtre, on lit et on écrit les notes du fichier sans le quitter. Chacun ajoute les siennes, avec son prénom et la date (`n_<id>` = `{ texte, par, cle, le, modifLe }`), et ne modifie ou ne supprime que les siennes. Une note tapée mais pas ajoutée est gardée à la fermeture. L'ancienne note unique (`note`) reste affichée et modifiable par tous. Les nouveautés disent qui a écrit une note. Un fichier qui ne s'affiche pas (Word, Excel…) s'ouvre dans cette fenêtre pour ses notes seulement.
 - Copie de secours : réservée au créateur. La copie automatique marche sur ordinateur avec Chrome ou Edge, seulement quand l'appli est ouverte ; le dossier choisi est retenu par le navigateur de cet ordinateur.
