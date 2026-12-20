@@ -39,7 +39,7 @@
   const ecrit = (k, t) => { const e = lis(); if (t === null) delete e.docs[k]; else { if (t.length * 0.75 > 1048576) throw erreur('invalid-argument'); e.docs[k] = t; } garde(e); };
   const doc = k => ({ id: k.split('/').pop(), chemin: k, collection: c => coll(k + '/' + c),
     async get() { await pause(); droit('get', k); const t = lis().docs[k]; return { exists: t !== undefined, data: () => decode(t) }; },
-    async set(d) { await pause(); droit('write', k); ecrit(k, code(d)); previens(); },
+    async set(d, o) { await pause(); droit('write', k); const t = lis().docs[k]; ecrit(k, code(o && o.merge && t !== undefined ? Object.assign(decode(t), d) : d)); previens(); },
     async update(d) { await pause(); droit('write', k); const t = lis().docs[k]; if (t === undefined) throw erreur('not-found'); ecrit(k, code(Object.assign(decode(t), d))); previens(); },
     async delete() { await pause(); droit('write', k); ecrit(k, null); previens(); } });
   const coll = c => ({ doc: id => doc(c + '/' + (id || 'a' + Math.random().toString(36).slice(2))),

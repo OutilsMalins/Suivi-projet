@@ -23,6 +23,7 @@
     ecoute(c, f) { const e = { c, f }; ecoutes.push(e); setTimeout(() => previens(c), 0); return () => ecoutes.splice(ecoutes.indexOf(e), 1); },
     nouvelId: () => 'n' + Math.random().toString(36).slice(2),
     ecris: (c, id, d) => apres(() => { coll(c)[id] = copie(d); previens(c); }),
+    fusionne: (c, id, d) => apres(() => { coll(c)[id] = Object.assign(coll(c)[id] || {}, copie(d)); previens(c); }),
     modifie: (c, id, d) => apres(() => { Object.assign(coll(c)[id], copie(d)); previens(c); }),
     supprime: (c, id) => apres(() => { delete coll(c)[id]; previens(c); }),
     ecrisTout: l => apres(() => { l.forEach(x => { coll(x.coll)[x.id] = copie(x.donnees); }); new Set(l.map(x => x.coll)).forEach(previens); }),

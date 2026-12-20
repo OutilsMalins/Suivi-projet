@@ -52,6 +52,10 @@ L'accueil montre les 7 étapes de la création d'entreprise, puis « Après : d�
 
 Le BMC n'est plus une étape : ses 9 cases (`bm1` à `bm9`) sont dans l'étude de marché, comme outil. Elles se cochent et se remplissent, mais ne comptent pas dans l'avancement (troisième élément `'outil'`). L'ancienne clé d'étape `bmc` est lue comme `marche` (`ALIAS_CREA`), dans les fiches, les fichiers, les outils et les réunions (`syn_bmc` s'affiche avec l'étude de marché). Les points retirés du guide sont dans `ANCIENS` : leur réponse reste affichée en bas de leur étape, et dans le PDF.
 
+Certains points demandent une réponse par personne (`CHACUN` : le bilan personnel, les rôles et objectifs de chacun, ce que chacun peut apporter, l'ACRE, le chômage). Chacun y écrit sa propre réponse, que toute l'équipe voit : `p_<id>_<adresse>` (texte) et `pt_<id>_<adresse>` (quand), avec l'adresse écrite comme pour les avis. Une réponse écrite avant dans la case commune (`r_<id>`) reste affichée et modifiable. Le point « tester l'activité sans créer d'entreprise » (`av8`) est dans l'étude de marché, juste après « Tester l'offre en vrai », avec le même identifiant.
+
+Les documents de `reglages` s'enregistrent en fusion (`BASE.fusionne`, `set` avec `merge`) : à l'ouverture, l'appli peut afficher une copie ancienne gardée sur l'appareil avant celle du serveur, et écrire le document entier effacerait alors ce qu'il contient.
+
 « Où on en est » (accueil) prend la première étape pas finie et propose : cocher les points qui ont déjà une réponse, les prochains points à travailler, les questions ouvertes et les démarches pas finies de l'étape. Ce sont des règles simples, pas un avis.
 
 Les listes Démarches et Questions sont rangées par étape de la création (une ligne dans deux étapes apparaît dans les deux ; sans étape : « Général »). Les anciens champs `etape` (démarches) et `theme` (questions) restent dans les données mais ne sont plus affichés.

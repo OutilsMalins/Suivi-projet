@@ -308,7 +308,7 @@ function actualiser(c) {
   if (o === 'accueil') pageAccueil();
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
   else if (o === 'reunions') listeReunions();
-  else if (o === 'creation') { if (['reglages', 'demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep]')) etat.creaEnAttente = true; else pageCreation(); } }
+  else if (o === 'creation') { if (['reglages', 'demarches', 'questions', 'bibliotheque', 'brouillons', 'fichiers'].includes(c)) { if (document.activeElement && document.activeElement.matches('[data-rep],[data-moi]')) etat.creaEnAttente = true; else pageCreation(); } }
   else if (horsOnglet(o) && o !== 'equipe') { if (c === 'reglages') ({ site: pageSite, creneaux: pageCreneaux }[o] || (() => dessinerIdees(o)))(); }
   else if (o === 'fichiers' && c === 'fichiers') listeFichiers();
   else if (o === 'equipe' && (c === 'membres')) pageEquipe();
@@ -326,8 +326,7 @@ const CREATION = [
       ['av3', 'Faire son bilan personnel : motivations, compétences, expérience, argent disponible, contraintes personnelles et familiales.'],
       ['av5', 'Combler les manques : se former, trouver des associés ou des partenaires, ou décaler le calendrier.'],
       ['av6', 'Si on est plusieurs : se répartir les rôles et se mettre d’accord sur les objectifs de chacun (conseil).'],
-      ['av7', 'Se faire accompagner : réunions d’information de la CCI (ou de la Chambre de métiers pour l’artisanat), réseaux d’aide aux créateurs, outil gratuit « Mon Pass Créa » de Bpifrance.'],
-      ['av8', 'Si possible, tester l’activité sans créer d’entreprise : couveuse, coopérative d’activité, portage salarial, incubateur.']] },
+      ['av7', 'Se faire accompagner : réunions d’information de la CCI (ou de la Chambre de métiers pour l’artisanat), réseaux d’aide aux créateurs, outil gratuit « Mon Pass Créa » de Bpifrance.']] },
   { k: 'marche', nom: 'Étape 2 – L’étude de marché', court: '2. L’étude de marché', outil: ['bmc', 'Ouvrir notre BMC'],
     intro: 'La question : des clients existent-ils vraiment, combien, qui sont les concurrents, et à quel prix vendre ? Outil possible pour cette étape et les suivantes : le BMC (Business Model Canvas), qui décrit le projet en 9 cases. Les CCI le travaillent dans leurs formations. Ce n’est pas une étape obligatoire, mais une aide pour avancer plus vite.', cases: [
       ['em1', 'Décrire ses clients cibles (le « client type ») et leurs attentes.'],
@@ -337,6 +336,8 @@ const CREATION = [
       ['em10', 'Repérer ses futurs fournisseurs.'],
       ['em4', 'Interroger des clients potentiels avec un questionnaire.'],
       ['em5', 'Tester l’offre en vrai : par exemple une page web de présentation avec un bouton de contact.'],
+      // av8 était dans l'étape 1 du guide : il a sa place ici, une fois l'offre connue. Son identifiant ne change pas, pour garder la réponse et la coche.
+      ['av8', 'Si possible, tester l’activité sans créer d’entreprise : couveuse, coopérative d’activité, portage salarial, incubateur.'],
       ['em11', 'Adapter son produit ou service aux résultats.'],
       ['em6', 'Fixer un prix acceptable et estimer le chiffre d’affaires.'],
       ['em7', 'Prévoir les premières actions de vente et de fidélisation des clients.'],
@@ -442,6 +443,12 @@ const ANCIENS = {
 };
 // L'ancienne étape « Le BMC » est devenue un outil de l'étude de marché : ce qui y était rangé va dans l'étude de marché.
 const ALIAS_CREA = { bmc: 'marche' };
+// Les points où chacun écrit sa propre réponse, que toute l'équipe voit : p_<point>_<clé de la personne> = texte, pt_… = quand.
+// Une réponse écrite avant dans la case commune (r_<point>) reste visible et modifiable.
+const CHACUN = new Set(['av3', 'av6', 'fi2', 'fi7', 'fi8']);
+const reponsesChacun = (o, id) => Object.keys(o).filter(k => k.startsWith('p_' + id + '_') && String(o[k] || '').trim())
+  .map(k => { const cle = k.slice(3 + id.length); return { cle, nom: nomDeCle(cle), texte: o[k], le: o['pt_' + id + '_' + cle] || 0 }; });
+const aUneReponse = (o, id) => !!String(o['r_' + id] || '').trim() || reponsesChacun(o, id).length > 0;
 const casesDe = e => e.cases.filter(c => Array.isArray(c));
 // Les cases d'un outil (le BMC dans l'étude de marché) se cochent et se remplissent, mais ne comptent pas dans l'avancement.
 const casesComptees = e => casesDe(e).filter(c => !c[2]);
@@ -502,7 +509,7 @@ function blocAvancer() {
   if (i < 0) return '<section class="avancer"><h2>Où on en est</h2><p>Toutes les cases sont cochées : l’entreprise est lancée. Bravo !</p></section>';
   const e = CREATION[i], o = objet('creation'), ici = x => creaDe(x.crea).includes(e.k), suivante = CREATION[i + 1];
   const reste = casesComptees(e).filter(c => !o['c_' + c[0]]);
-  const ecrits = reste.filter(c => String(o['r_' + c[0]] || '').trim()), vides = reste.filter(c => !String(o['r_' + c[0]] || '').trim());
+  const ecrits = reste.filter(c => aUneReponse(o, c[0])), vides = reste.filter(c => !aUneReponse(o, c[0]));
   const qs = D('questions').filter(x => ici(x) && x.statut === 'Ouverte'), dem = D('demarches').filter(x => ici(x) && x.statut !== 'Fait');
   const lien = (o2, x, t) => `<button class="lien" data-va="${o2}" data-id="${ech(x.id)}">${ech(t)}</button>`;
   const actions = [
@@ -535,7 +542,18 @@ function pageCreation() {
       <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
         ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span>
         ${non ? '' : depuisOutil(id)}
-        ${non ? '' : `<label class="reponse">Notre réponse<textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez trouvé ou décidé">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
+        ${non ? '' : CHACUN.has(id) ? chacun(id) : `<label class="reponse">Notre réponse<textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez trouvé ou décidé">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
+  };
+  // Chacun sa réponse : la mienne se modifie, celles des autres se lisent.
+  const chacun = id => {
+    const moi = cleAvis(etat.qui.mail), autres = reponsesChacun(o, id).filter(r => r.cle !== moi);
+    const attendus = D('membres').filter(m => m.nom && cleAvis(m.id) !== moi && !autres.some(r => r.cle === cleAvis(m.id))).map(m => m.nom);
+    const avant = String(o['r_' + id] || '').trim();
+    return `<div class="chacun"><p class="petit">Chacun écrit sa réponse. Toute l’équipe la voit.</p>
+      <label class="reponse">Ma réponse<textarea data-moi="${id}" rows="3" placeholder="Votre réponse à vous">${ech(o['p_' + id + '_' + moi] || '')}</textarea></label>
+      ${autres.map(r => `<div class="reponse-de"><b>${ech(r.nom)}</b><p class="note">${avecLiens(r.texte)}</p>${r.le ? `<span class="petit">Le ${quand(r.le)}</span>` : ''}</div>`).join('')}
+      ${attendus.length ? `<p class="petit">Pas encore de réponse : ${ech(joindre(attendus))}.</p>` : ''}
+      ${avant ? `<label class="reponse">Écrit avant dans la case commune<textarea data-rep="${id}" rows="2">${ech(o['r_' + id])}</textarea></label><span class="petit">${o['w_' + id] ? `Écrit par ${ech(o['w_' + id])}. ` : ''}Vous pouvez le recopier dans votre réponse, puis vider cette case : elle disparaîtra.</span>${o['w_' + id] === monNom() ? `<button class="lien petit" data-deplace="${id}">Le mettre dans ma réponse</button>` : ''}` : ''}</div>`;
   };
   // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
   const lies = e => {
@@ -592,11 +610,21 @@ function pageCreation() {
     const id = t.dataset.rep, v = t.value.trim();
     if (v !== (objet('creation')['r_' + id] || '').trim()) enregistre(garde('creation', { ['r_' + id]: v, ['w_' + id]: v ? monNom() : '' }, 'creation'));
   };
-  p.querySelectorAll('[data-rep]').forEach(t => {
+  const sauveMoi = t => {
+    const id = t.dataset.moi, k = 'p_' + id + '_' + cleAvis(etat.qui.mail), v = t.value.trim();
+    if (v !== String(objet('creation')[k] || '').trim()) enregistre(garde('creation', { [k]: v, ['pt_' + k.slice(2)]: v ? Date.now() : 0 }, 'creation'));
+  };
+  // Ce que j'avais écrit dans la case commune passe dans ma réponse, d'un clic.
+  p.querySelectorAll('[data-deplace]').forEach(b => { b.onclick = () => {
+    const id = b.dataset.deplace, cr = objet('creation'), k = 'p_' + id + '_' + cleAvis(etat.qui.mail), mien = String(cr[k] || '').trim(), avant = String(cr['r_' + id] || '').trim();
+    if (avant) enregistre(garde('creation', { [k]: (mien ? mien + '\n' : '') + avant, ['pt_' + k.slice(2)]: Date.now(), ['r_' + id]: '', ['w_' + id]: '' }, 'creation'), 'C’est dans votre réponse.');
+  }; });
+  p.querySelectorAll('[data-rep],[data-moi]').forEach(t => {
+    const sauve1 = t.dataset.moi ? sauveMoi : sauve;
     let minuterie;
-    t.oninput = () => { clearTimeout(minuterie); minuterie = setTimeout(() => sauve(t), 1500); };
-    t.onchange = () => { clearTimeout(minuterie); sauve(t); };
-    t.onblur = () => { if (etat.creaEnAttente) { etat.creaEnAttente = false; setTimeout(() => { if (etat.onglet === 'creation' && !(document.activeElement && document.activeElement.matches('[data-rep]'))) pageCreation(); }, 0); } };
+    t.oninput = () => { clearTimeout(minuterie); minuterie = setTimeout(() => sauve1(t), 1500); };
+    t.onchange = () => { clearTimeout(minuterie); sauve1(t); };
+    t.onblur = () => { if (etat.creaEnAttente) { etat.creaEnAttente = false; setTimeout(() => { if (etat.onglet === 'creation' && !(document.activeElement && document.activeElement.matches('[data-rep],[data-moi]'))) pageCreation(); }, 0); } };
   });
   // Les idées retenues dans l'outil s'ajoutent à la réponse, une par ligne, sans répéter celles qui y sont déjà.
   p.querySelectorAll('[data-reprendre]').forEach(b => { b.onclick = () => {
@@ -708,6 +736,13 @@ function changements(depuis = Date.now() - 7 * 864e5) {
     if (Math.abs(cr[k] - (cr.majLe || 0)) < 5000) coche = true;
     l.push({ le: cr[k], par: cr['q_' + id], verbe: cr['c_' + id] === 'non' ? 'a mis de côté' : 'a coché', nom: e.court, o: 'creation', etape: e.k });
   });
+  Object.keys(cr).forEach(k => {
+    if (!k.startsWith('pt_') || !(cr[k] > depuis)) return;
+    const id = k.slice(3).split('_')[0], cle = k.slice(4 + id.length), e = etapeDe(id);
+    if (!e || cle === maCle || !String(cr['p_' + k.slice(3)] || '').trim()) return;
+    if (Math.abs(cr[k] - (cr.majLe || 0)) < 5000) coche = true;
+    l.push({ le: cr[k], par: nomDeCle(cle), verbe: 'a écrit sa réponse sous', nom: e.court, o: 'creation', etape: e.k });
+  });
   if (deqqn(cr) && !coche) l.push({ le: cr.majLe, par: cr.majPar, verbe: 'a répondu', nom: 'Les étapes de la création', o: 'creation' });
   // Ce qu'une personne a fait d'un coup (par exemple un rendez-vous déplacé et tout ce qui le suit) tient en une ligne.
   const groupes = [];
@@ -743,7 +778,7 @@ function nouveautes() {
   etat.nouveautesFaites = true;
   const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0);
   if (avant) etat.depuis = avant;
-  enregistreSansBruit(vus.id ? B.modifie('reglages', 'vus', { [cleVu()]: Date.now() }) : B.ecris('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
+  enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
   const l = avant ? changements(avant) : [];
   l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
   if (!l.length || fiche.open) return;
@@ -1310,7 +1345,8 @@ function imprimerCreation(etapes) {
     const blocs = parts.map(g => {
       const l = g.l.filter(([id, , outil]) => o['c_' + id] !== 'non' && (!outil || o['r_' + id] || (ideesOutil(id) || { retenues: [] }).retenues.length));
       return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
-        ${o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
+        ${CHACUN.has(id) ? (l => l.length || o['r_' + id] ? `<div class="i-rep">${l.map(r => `<p><b>${ech(r.nom)} :</b></p>${paras(r.texte)}`).join('')}${o['r_' + id] ? paras(o['r_' + id]) : ''}</div>` : '<p class="i-vide">Pas encore de réponse.</p>')(reponsesChacun(o, id))
+        : o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
     }).join('');
     const ici = x => creaDe(x.crea).includes(e.k), dem = D('demarches').filter(ici), qs = D('questions').filter(ici);
     const infos = D('bibliotheque').filter(ici), fich = D('fichiers').filter(f => !f.corbeille && ici(f));
@@ -1371,7 +1407,9 @@ const objet = id => D('reglages').find(r => r.id === id) || {};
 const tableauxPerso = () => D('reglages').filter(r => r.genre === 'tableau').sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
 const tableau = id => id === 'bmc' ? TABLEAU_BMC : id === 'soncase' ? SONCASE : (t => t && Object.assign({}, t, { blocs: (t.cases || []).map(c => [c.k, c.nom, '']) }))(tableauxPerso().find(t => t.id === id));
 const idees = (t, k) => D('reglages').filter(r => r.genre === 'idee' && r.tableau === t && (!k || r.bloc === k)).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
-const garde = (id, champs, genre) => objet(id).id ? B.modifie('reglages', id, Object.assign(champs, signature())) : B.ecris('reglages', id, Object.assign({ genre }, champs, signature()));
+// Toujours fusionner : à l'ouverture, l'appli peut montrer une copie ancienne (sans ce document) avant celle du serveur.
+// Écrire le document entier effacerait alors tout ce qu'il contient (les réponses des étapes, par exemple).
+const garde = (id, champs, genre) => B.fusionne('reglages', id, Object.assign({ genre }, champs, signature()));
 
 function cartesOutils() {
   const z = $('#cartesOutils'); if (!z) return;

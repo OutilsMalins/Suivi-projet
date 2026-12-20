@@ -51,12 +51,12 @@ with sync_playwright() as p:
     ok('accueil : les 7 étapes de la création et « Après »', '0 sur 79' in t and g.locator('.piste a.couloir').count() == 8)
     g.click('a.couloir[data-etape=marche]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Accueil allumé', g.evaluate("document.querySelector('#etape-marche').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Accueil')
     ok('le BMC est un outil de l’étude de marché, avec ses 9 cases', g.locator('#etape-marche [data-rep^=bm]').count() == 9 and 'Outil : le BMC' in g.inner_text('#etape-marche') and not g.query_selector('#etape-bmc'))
-    g.click('[data-case=em1]'); att('Coché par Alix'); att('1 sur 11', '#etape-marche summary')
-    g.click('[data-case=bm1]'); g.wait_for_timeout(80); ok('une case du BMC se coche mais ne compte pas', '1 sur 11' in g.inner_text('#etape-marche summary') and docs('reglages')['reglages/creation']['c_bm1'] == 'fait')
+    g.click('[data-case=em1]'); att('Coché par Alix'); att('1 sur 12', '#etape-marche summary')
+    g.click('[data-case=bm1]'); g.wait_for_timeout(80); ok('une case du BMC se coche mais ne compte pas', '1 sur 12' in g.inner_text('#etape-marche summary') and docs('reglages')['reglages/creation']['c_bm1'] == 'fait')
     g.click('#etape-formalites summary'); g.click('[data-non=fo7]'); att('Mis de côté par Alix'); att('0 sur 10', '#etape-formalites summary')
     cr = docs('reglages')['reglages/creation']; ok('coche et « Pas pour nous » enregistrées', cr['c_em1'] == 'fait' and cr['q_em1'] == 'Alix' and cr['c_fo7'] == 'non' and cr['t_em1'] > 0)
     ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-marche').open && document.querySelector('#etape-formalites').open"))
-    aller('accueil'); att('1 sur 78'); ok('accueil : 1 sur 78, étude de marché 1 sur 11', '1 sur 11' in g.inner_text('a.couloir[data-etape=marche]'))
+    aller('accueil'); att('1 sur 78'); ok('accueil : 1 sur 78, étude de marché 1 sur 12', '1 sur 12' in g.inner_text('a.couloir[data-etape=marche]'))
     aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
     g.click('[data-case=em1]'); g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None
     g.click('[data-non=fo7]'); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']; ok('décocher et remettre : plus rien de compté', cr['c_em1'] == '' and cr['c_bm1'] == '' and cr['c_fo7'] == '')
@@ -357,13 +357,34 @@ with sync_playwright() as p:
     # la copie de secours est pour le créateur seulement
     aller('equipe'); ok('un éditeur ne voit pas la copie de secours', not g.query_selector('#copie') and not g.query_selector('#auto'))
 
+    # Chacun sa réponse : Basile écrit son bilan personnel, sans toucher à celui des autres
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-avant summary') if not g.evaluate("document.querySelector('#etape-avant').open") else None
+    ok('bilan personnel : une case par personne, pas de case commune', g.locator('#etape-avant [data-moi=av3]').count() == 1 and g.locator('#etape-avant [data-rep=av3]').count() == 0 and 'Chacun écrit sa réponse' in g.inner_text('#etape-avant'))
+    ok('« tester l’activité » est passé dans l’étude de marché', g.locator('#etape-avant [data-case=av8]').count() == 0 and g.locator('#etape-marche [data-case=av8]').count() == 1 and '0 sur 6' in g.inner_text('#etape-avant summary'))
+    g.fill('[data-moi=av3]', 'Bilan de Basile'); g.press('[data-moi=av3]', 'Tab'); g.wait_for_timeout(150)
+    cr = docs('reglages')['reglages/creation']; ok('réponse personnelle enregistrée à son nom', cr.get('p_av3_basile_test_fr') == 'Bilan de Basile' and cr.get('pt_av3_basile_test_fr', 0) > 0 and 'r_av3' not in cr)
+    ok('on voit qui n’a pas encore répondu', 'Pas encore de réponse : Alix' in g.inner_text('#etape-avant'))
     # Alix revient : elle voit ce que Basile a changé, et la copie de secours
     sortir(); compte('alix@test.fr', False); att('Ce qui a changé'); t = g.inner_text('#changements')
     # à l'ouverture, une fenêtre montre les nouveautés, ce qui est à son nom en premier
     g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes')
     ok('nouveautés à l’ouverture : « Pour vous » en premier, avec qui a fait quoi', pn.index('Pour vous') < pn.index('Le reste') and 'Basile a modifié 6 questions à votre nom' in pn and 'Quel nom ?' in pn and 'Basile a ajouté une question' in pn)
-    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a ajouté une info', 'Basile a modifié 13 questions', 'Basile a modifié 6 questions à votre nom', 'Pour vous', 'Nouveau')))
+    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a écrit sa réponse sous un point', 'Basile a modifié 13 questions', 'Basile a modifié 6 questions à votre nom', 'Pour vous', 'Nouveau')))
     g.click('#fNouveautes button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
+    ok('nouveautés : une réponse personnelle dit qui l’a écrite, en tête de liste', t.index('Basile a écrit sa réponse sous un point') < t.index('Basile a modifié 13 questions'))
+    aller('creation'); att('Les étapes de la création'); g.click('#etape-avant summary') if not g.evaluate("document.querySelector('#etape-avant').open") else None
+    ok('Alix voit la réponse de Basile, et sa case à elle est vide', 'Bilan de Basile' in g.inner_text('#etape-avant .reponse-de') and g.input_value('[data-moi=av3]') == '')
+    g.fill('[data-moi=av3]', 'Bilan d’Alix'); g.press('[data-moi=av3]', 'Tab'); g.wait_for_timeout(150)
+    cr = docs('reglages')['reglages/creation']; ok('deux réponses côte à côte, aucune effacée', cr.get('p_av3_alix_test_fr') == 'Bilan d’Alix' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile')
+    g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(120)
+    ok('ancienne réponse commune : gardée et modifiable', 'Écrit avant dans la case commune' in g.inner_text('#etape-avant') and g.input_value('#etape-avant [data-rep=av3]') == 'Ancien bilan commun')
+    g.click('[data-pdf=avant]'); t2 = g.evaluate('window.imprime') or ''; ok('PDF : chaque réponse avec son prénom', 'Basile :' in t2 and 'Bilan de Basile' in t2 and 'Alix :' in t2 and 'Ancien bilan commun' in t2)
+    g.click('[data-deplace=av3]'); att('C’est dans votre réponse'); cr = docs('reglages')['reglages/creation']
+    ok('« Le mettre dans ma réponse » : l’ancienne réponse passe à la suite de la mienne', cr.get('p_av3_alix_test_fr') == 'Bilan d’Alix\nAncien bilan commun' and cr.get('r_av3') == '' and g.locator('#etape-avant [data-rep=av3]').count() == 0)
+    g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(80)
+    g.evaluate("BASE.fusionne('reglages', 'creation', {c_av1: 'fait'})"); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']
+    ok('enregistrer une case ne remplace jamais tout le document', cr.get('c_av1') == 'fait' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile' and cr.get('r_av3') == 'Ancien bilan commun')
+    g.evaluate("BASE.modifie('reglages', 'creation', {c_av1: '', r_av3: ''})"); g.wait_for_timeout(80); aller('accueil')
     ok('la date de visite est gardée pour tous les appareils', docs('reglages').get('reglages/vus', {}).get('v_alix_test_fr', 0) > 0)
     # appli ouverte : Basile met une démarche au nom d'Alix, un message le dit
     dm = next(k for k, v in docs('demarches').items() if 'Alix' not in (v.get('qui') or ''))

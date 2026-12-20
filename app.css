@@ -337,6 +337,12 @@ table.statuts { margin: 4px 0 10px; }
 /* Notre réponse, sous chaque case des étapes */
 .reponse { display: block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--encre-2); }
 .reponse textarea { margin-top: 4px; min-height: 64px; field-sizing: content; max-height: 50vh; }
+.chacun { margin-top: 8px; }
+.chacun > .petit { margin-top: 8px; }
+.chacun > .petit:first-child { margin: 0; }
+.reponse-de { margin-top: 10px; padding: 8px 12px; border-left: 3px solid var(--balise); background: var(--feuille); }
+.reponse-de b { font-size: 14px; }
+.reponse-de .note { margin: 2px 0; white-space: pre-line; }
 .etape-crea .faite .corps b { text-decoration: none; }
 /* Étapes d'un outil, d'un fichier, d'une réunion */
 .carte-boutons { display: flex; flex-direction: column; justify-content: center; }

@@ -75,6 +75,7 @@
     nouvelId: coll => db.collection(coll).doc().id,
     ecris: (coll, id, donnees) => db.collection(coll).doc(id).set(donnees),
     modifie: (coll, id, champs) => db.collection(coll).doc(id).update(champs),
+    fusionne: (coll, id, champs) => db.collection(coll).doc(id).set(champs, { merge: true }),
     supprime: (coll, id) => db.collection(coll).doc(id).delete(),
     async ecrisTout(liste) {            // [{coll, id, donnees}]
       for (let i = 0; i < liste.length; i += 400) {
