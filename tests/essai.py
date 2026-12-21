@@ -128,6 +128,7 @@ with sync_playwright() as p:
     compte('alix@test.fr', False); att('1 sur 36'); aller('equipe'); g.fill('#fInvite [name=nom]', 'Basile'); g.fill('#fInvite [name=mail]', 'Basile@Test.fr'); g.click('#fInvite button'); att('Basile a maintenant accès')
     m = g.input_value('#texte'); ok('invitation : message avec le lien et l’adresse', URL in m and 'basile@test.fr' in m and 'mailto:basile%40test.fr' in g.get_attribute('#fiche a', 'href')); g.click('#fiche .fiche-tete button')
     sortir(); compte('basile@test.fr'); g.evaluate("FAUX.confirme('basile@test.fr')"); g.click('#ok'); att('1 sur 36'); ok('Basile invité : il entre comme éditeur', True)
+    g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes'); ok('première ouverture : la fenêtre montre ce que les autres ont fait cette semaine', 'depuis une semaine' in pn and 'Alix a modifié une démarche à votre nom' in pn); g.click('#fNouveautes .plein')
     aller('equipe'); ok('un éditeur ne peut pas inviter ni retirer', not g.query_selector('#fInvite') and not g.query_selector('[data-retirer]'))
 
     # modifier, ajouter, cocher, annuler, supprimer

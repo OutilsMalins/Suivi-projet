@@ -815,17 +815,18 @@ const cleVu = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
 function nouveautes() {
   if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c]) || !messagesCharges()) return;
   etat.nouveautesFaites = true;
-  const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0);
+  // Pas de visite connue (première ouverture, ou avant que la date soit gardée) : les 7 derniers jours.
+  const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0) || Date.now() - 7 * 864e5;
   if (avant) etat.depuis = avant;
   enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
-  const l = avant ? changements(avant) : [];
+  const l = changements(avant);
   l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
   const convs = conversations().filter(c => nonLus(c));
   if ((!l.length && !convs.length) || fiche.open) return;
   const pourMoi = l.filter(c => c.pourMoi), autres = l.filter(c => !c.pourMoi), max = 10;
   const liste = x => `<ul class="lignes">${x.slice(0, max).map(c => ligneChangement(c, false, true)).join('')}</ul>${x.length > max ? `<p class="petit">Et ${pluriel(x.length - max, 'autre changement', 'autres changements')} : voir l’accueil.</p>` : ''}`;
   fiche.innerHTML = `<form method="dialog" id="fNouveautes"><div class="fiche-tete"><h2>Les nouveautés</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps"><p class="petit">${avant ? `Ce que les autres ont fait depuis votre dernière visite, le ${ech(quand(avant))}.` : 'Les messages que vous n’avez pas encore lus.'}</p>
+    <div class="fiche-corps"><p class="petit">Ce que les autres ont fait depuis ${Math.abs(avant - (Date.now() - 7 * 864e5)) < 6e4 ? 'une semaine' : `votre dernière visite, le ${ech(quand(avant))}`}.</p>
     ${convs.length ? `<section class="nouveautes-moi"><h3>Messages</h3><ul class="lignes">${convs.map(ligneConv).join('')}</ul></section>` : ''}
     ${pourMoi.length ? `<section class="nouveautes-moi"><h3>Pour vous</h3>${liste(pourMoi)}</section>` : ''}
     ${autres.length ? `<section><h3>${pourMoi.length ? 'Le reste' : 'Dans l’équipe'}</h3>${liste(autres)}</section>` : ''}</div>

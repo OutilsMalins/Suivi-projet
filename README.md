@@ -40,7 +40,7 @@ Une fiche n'affiche pas qui l'a écrite : celui qui tape n'est pas toujours celu
 
 ## Nouveautés à l'ouverture
 
-À l'ouverture, une fenêtre « Les nouveautés » liste ce que les autres ont fait depuis la dernière visite : fiches, fichiers, réunions, idées dans les outils, cases cochées dans les étapes de la création. Ce qui est au nom de la personne (champ « Qui ») vient en premier, sous « Pour vous ». Rien de nouveau : pas de fenêtre. Aucune fenêtre non plus à la toute première ouverture.
+À l'ouverture, une fenêtre « Les nouveautés » liste ce que les autres ont fait depuis la dernière visite : fiches, fichiers, réunions, idées dans les outils, cases cochées dans les étapes de la création. Ce qui est au nom de la personne (champ « Qui ») vient en premier, sous « Pour vous ». Rien de nouveau : pas de fenêtre. Si la dernière visite n'est pas connue (première ouverture), la fenêtre montre les 7 derniers jours. Les messages non lus viennent en tête.
 La date de la dernière visite est gardée dans `reglages/vus` (un champ `v_<adresse>` par personne), pour valoir sur tous ses appareils.
 Chaque avis « D'accord » ou « Pas d'accord » dans un outil garde sa date (`vt_<adresse>` à côté de `v_<adresse>`) : les nouveautés le montrent, en « Pour vous » si l'idée est la vôtre (`auteur`). Les avis donnés avant cet ajout n'ont pas de date et n'y apparaissent pas.
 Appli ouverte : quand quelqu'un met une démarche, une question… au nom de la personne, un message le dit, avec « Voir ».
