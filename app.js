@@ -71,10 +71,10 @@ const ONGLETS = {
 // Démarches et Questions n'ont plus d'onglet : elles sont rangées dans l'onglet Étapes (« creation »), qui mène aussi à leurs listes complètes.
 const ORDRE = ['accueil', 'creation', 'messages', 'reunions', 'rendezvous', 'clients', 'bibliotheque', 'brouillons', 'fichiers', 'notes'];
 const DANS_ETAPES = ['demarches', 'questions'];
-// Dans la barre : 3 onglets et le menu « Plus ». Les messages s'ouvrent par la bulle du haut, à côté de celle du compte.
+// Dans la barre : 4 onglets et le menu « Plus ». Les messages s'ouvrent par la bulle du haut, à côté de celle du compte.
 // Toutes les adresses (#messages, #reunions, #fichiers…) marchent comme avant.
-const BARRE = ['accueil', 'creation', 'brouillons'];
-const PLUS = ['reunions', 'rendezvous', 'clients', 'bibliotheque', 'fichiers', 'notes'];
+const BARRE = ['accueil', 'creation', 'brouillons', 'fichiers'];
+const PLUS = ['reunions', 'rendezvous', 'clients', 'bibliotheque', 'notes'];
 const NOMS = { accueil: 'Accueil', creation: 'Étapes', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', notes: 'Mes notes', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);

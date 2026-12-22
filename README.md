@@ -50,7 +50,7 @@ Une réponse écrite dans les étapes de la création n'a pas de date à elle : 
 
 ## Barre d'onglets
 
-Dans la barre : Accueil, Étapes et Outils. Le menu « Plus » (`BARRE` et `PLUS` dans app.js) contient Réunions, Rendez-vous, Clients, Infos et liens, Fichiers et Mes notes. Les messages s'ouvrent par la bulle du haut, entre le titre et la bulle du compte, avec le nombre de messages non lus. Toutes les adresses (`#reunions`, `#fichiers`, `#brouillons`, `#creation`…) marchent comme avant. Sur une page du menu, « Plus » est allumé et la page a son titre.
+Dans la barre : Accueil, Étapes, Outils et Fichiers. Le menu « Plus » (`BARRE` et `PLUS` dans app.js) contient Réunions, Rendez-vous, Clients, Infos et liens et Mes notes. Les messages s'ouvrent par la bulle du haut, entre le titre et la bulle du compte, avec le nombre de messages non lus. Toutes les adresses (`#reunions`, `#fichiers`, `#brouillons`, `#creation`…) marchent comme avant. Sur une page du menu, « Plus » est allumé et la page a son titre.
 
 Le menu s'ouvre au doigt, à la souris ou au clavier (Entrée, flèches haut et bas, Début, Fin), et se ferme avec Échap, en touchant ailleurs ou en le quittant au clavier. Le bouton a `aria-expanded` et `aria-controls`.
 

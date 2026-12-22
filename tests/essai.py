@@ -62,18 +62,19 @@ with sync_playwright() as p:
     navs = g.locator('nav a').all_inner_texts(); ok('menu : onglet Étapes en 2e, plus d’onglets Démarches ni Questions', navs[1] == 'Étapes' and 'Démarches' not in navs and 'Questions' not in navs)
     # Barre d'onglets : 4 onglets et « Plus »
     g.set_viewport_size({'width': 375, 'height': 700}); g.wait_for_timeout(50)
-    ok('375 px : Accueil, Étapes, Outils et Plus, la bulle Messages en haut, rien de coupé ni à faire défiler', g.locator('nav > a').all_inner_texts() == ['Accueil', 'Étapes', 'Outils'] and g.is_visible('#bulleMsg') and g.evaluate("document.documentElement.scrollWidth <= 375 && [...document.querySelectorAll('nav > a, #plus')].every(a => a.getBoundingClientRect().right <= 375 && a.scrollWidth <= a.clientWidth)") and not g.is_visible('#menuPlus'))
+    ok('375 px : Accueil, Étapes, Outils, Fichiers et Plus, la bulle Messages en haut, rien de coupé ni à faire défiler', g.locator('nav > a').all_inner_texts() == ['Accueil', 'Étapes', 'Outils', 'Fichiers'] and g.is_visible('#bulleMsg') and g.evaluate("document.documentElement.scrollWidth <= 375 && [...document.querySelectorAll('nav > a, #plus')].every(a => a.getBoundingClientRect().right <= 375 && a.scrollWidth <= a.clientWidth)") and not g.is_visible('#menuPlus'))
     g.click('#bulleMsg'); g.wait_for_selector('#page h2:text("Messages")'); ok('la bulle Messages du haut ouvre les messages', g.get_attribute('#bulleMsg', 'aria-current') == 'page' and not g.query_selector('nav > a[aria-current]') and g.evaluate("document.querySelector('#bulleMsg').getBoundingClientRect().right < document.querySelector('#compte').getBoundingClientRect().left"))
-    g.click('#plus'); ok('« Plus » s’ouvre : Réunions, Rendez-vous, Clients, Infos et liens, Fichiers, Mes notes', g.get_attribute('#plus', 'aria-expanded') == 'true' and g.get_attribute('#plus', 'aria-controls') == 'menuPlus' and g.locator('#menuPlus a').all_inner_texts() == ['Réunions', 'Rendez-vous', 'Clients', 'Infos et liens', 'Fichiers', 'Mes notes'])
+    g.click('#plus'); ok('« Plus » s’ouvre : Réunions, Rendez-vous, Clients, Infos et liens, Mes notes', g.get_attribute('#plus', 'aria-expanded') == 'true' and g.get_attribute('#plus', 'aria-controls') == 'menuPlus' and g.locator('#menuPlus a').all_inner_texts() == ['Réunions', 'Rendez-vous', 'Clients', 'Infos et liens', 'Mes notes'])
     g.mouse.click(20, 650); ok('« Plus » se ferme en touchant ailleurs', not g.is_visible('#menuPlus') and g.get_attribute('#plus', 'aria-expanded') == 'false')
     g.focus('#plus'); g.keyboard.press('Enter'); g.keyboard.press('ArrowDown')
     ok('« Plus » au clavier : Entrée ouvre, les flèches descendent', g.evaluate('document.activeElement.dataset.o') == 'rendezvous')
     g.keyboard.press('Escape'); ok('Échap ferme et revient sur « Plus »', not g.is_visible('#menuPlus') and g.evaluate('document.activeElement.id') == 'plus')
     g.keyboard.press('ArrowDown'); g.keyboard.press('ArrowDown'); g.keyboard.press('ArrowDown'); g.keyboard.press('Enter'); g.wait_for_selector('#page h2:text("Clients")')
     ok('page du menu : « Plus » allumé, la page a son titre', 'actif' in g.get_attribute('#plus', 'class') and g.inner_text('#page h2') == 'Clients' and g.get_attribute('#menuPlus a[data-o=clients]', 'aria-current') == 'page' and not g.query_selector('nav > a[aria-current]'))
-    for o, h in (('reunions', 'Réunions'), ('rendezvous', 'Rendez-vous'), ('bibliotheque', 'Infos et liens'), ('fichiers', 'Fichiers')):
+    for o, h in (('reunions', 'Réunions'), ('rendezvous', 'Rendez-vous'), ('bibliotheque', 'Infos et liens')):
         aller(o); att(h, '#page h2')
     ok('les anciennes adresses marchent toujours', 'actif' in g.get_attribute('#plus', 'class'))
+    aller('fichiers'); att('Fichiers', '#page h2'); ok('Fichiers est un onglet de la barre', g.inner_text('nav > a[aria-current]') == 'Fichiers' and 'actif' not in (g.get_attribute('#plus', 'class') or ''))
     rv = [k for k in docs('rendezvous')][0]; avant = docs('rendezvous')[rv]; rid = rv.split('/')[1]
     aller('accueil'); g.evaluate(f"BASE.modifie('rendezvous', '{rid}', {{majPar: 'Basile', majLe: Date.now()}})"); g.wait_for_timeout(150)
     ok('du nouveau dans Rendez-vous : un point sur « Plus » et sur la ligne', g.is_visible('#plus .point') and g.evaluate("!document.querySelector('#menuPlus a[data-o=rendezvous] .point').hidden && document.querySelector('#menuPlus a[data-o=clients] .point').hidden"))
