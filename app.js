@@ -71,6 +71,9 @@ const ONGLETS = {
 // Démarches et Questions n'ont plus d'onglet : elles sont rangées dans l'onglet Étapes (« creation »), qui mène aussi à leurs listes complètes.
 const ORDRE = ['accueil', 'creation', 'messages', 'reunions', 'rendezvous', 'clients', 'bibliotheque', 'brouillons', 'fichiers'];
 const DANS_ETAPES = ['demarches', 'questions'];
+// Dans la barre : 4 onglets. Les autres sont dans le menu « Plus ». Toutes les adresses (#reunions, #fichiers…) marchent comme avant.
+const BARRE = ['accueil', 'creation', 'brouillons', 'messages'];
+const PLUS = ['reunions', 'rendezvous', 'clients', 'bibliotheque', 'fichiers'];
 const NOMS = { accueil: 'Accueil', creation: 'Étapes', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
@@ -290,12 +293,45 @@ function cadre() {
     ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
     <header>
       <div class="tete"><h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
-      <nav aria-label="Onglets">${ORDRE.map(o => `<a href="#${o}" data-o="${o}">${ONGLETS[o] ? ONGLETS[o].nom : NOMS[o]}</a>`).join('')}</nav>
+      <nav aria-label="Onglets">${BARRE.map(o => `<a href="#${o}" data-o="${o}">${nomOnglet(o)}</a>`).join('')}
+        <div class="plus"><button type="button" id="plus" aria-expanded="false" aria-controls="menuPlus">Plus<span class="point" hidden><span class="cache"> (du nouveau)</span></span><span class="fleche" aria-hidden="true">▾</span></button>
+          <ul id="menuPlus" hidden>${PLUS.map(o => `<li><a href="#${o}" data-o="${o}">${nomOnglet(o)}<span class="point" hidden><span class="cache"> (du nouveau)</span></span></a></li>`).join('')}</ul></div></nav>
     </header>
     <p id="horsligne" hidden>Pas de connexion internet. Vous voyez les dernières données reçues.</p>
     <main id="page"></main>`;
   $('#compte').onclick = () => { location.hash = 'equipe'; };
-  reseau(); page();
+  brancherPlus(); reseau(); page();
+}
+const nomOnglet = o => ONGLETS[o] ? ONGLETS[o].nom : NOMS[o];
+// Le menu « Plus » : s'ouvre au doigt, à la souris ou au clavier ; se ferme avec Échap, en touchant ailleurs, ou en le quittant au clavier.
+function brancherPlus() {
+  const b = $('#plus'), m = $('#menuPlus'), z = b.parentNode, liens = () => [...m.querySelectorAll('a')];
+  const ouvre = (v, focus) => { b.setAttribute('aria-expanded', v); m.hidden = !v; if (v && focus) liens()[focus === 'fin' ? liens().length - 1 : 0].focus(); };
+  b.onclick = ev => ouvre(m.hidden, ev.detail === 0 && 'debut');
+  b.onkeydown = ev => { if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ouvre(true, ev.key === 'ArrowUp' ? 'fin' : 'debut'); } };
+  m.onkeydown = ev => {
+    const l = liens(), i = l.indexOf(document.activeElement);
+    const va = j => { ev.preventDefault(); l[(j + l.length) % l.length].focus(); };
+    if (ev.key === 'ArrowDown') va(i + 1); else if (ev.key === 'ArrowUp') va(i - 1);
+    else if (ev.key === 'Home') va(0); else if (ev.key === 'End') va(l.length - 1);
+  };
+  z.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !m.hidden) { ev.preventDefault(); ouvre(false); b.focus(); } });
+  z.addEventListener('focusout', ev => { if (!z.contains(ev.relatedTarget) && ev.relatedTarget) ouvre(false); });
+  m.onclick = ev => { if (ev.target.closest('a')) ouvre(false); };
+  document.addEventListener('pointerdown', ev => { if (!m.hidden && !z.contains(ev.target)) ouvre(false); });
+}
+// Un point sur « Plus » (et sur la ligne du menu) quand quelqu'un d'autre a changé quelque chose dans une de ces pages depuis
+// votre dernière visite de la page. Ce qui est « vu » est retenu sur l'appareil.
+function pointsPlus() {
+  const b = $('#plus'); if (!b) return;
+  const base = Number(etat.depuis) || 0, l = PLUS.length && etat.charge.membres ? changements(base) : [];
+  let un = false;
+  PLUS.forEach(o => {
+    const vu = Math.max(base, Number(retenir('vu_' + o)) || 0), neuf = o !== etat.onglet && l.some(c => c.o === o && c.le > vu);
+    const pt = $(`#menuPlus a[data-o="${o}"] .point`); if (pt) pt.hidden = !neuf;
+    un = un || neuf;
+  });
+  b.querySelector('.point').hidden = !un;
 }
 const reseau = () => { const h = $('#horsligne'); if (h) h.hidden = navigator.onLine; };
 addEventListener('online', reseau); addEventListener('offline', reseau);
@@ -303,15 +339,20 @@ addEventListener('hashchange', () => {
   if (!$('#page')) return;
   const o = location.hash.slice(1);
   if (o === etat.onglet || !(ORDRE.includes(o) || DANS_ETAPES.includes(o) || horsOnglet(o))) return;
-  etat.onglet = o; page(); scrollTo(0, 0);
+  // Remonter en haut avant de dessiner : la page peut ensuite descendre d'elle-même (« Continuer l'étape »).
+  etat.onglet = o; scrollTo(0, 0); page();
 });
 function page() {
   const o = etat.onglet;
   document.querySelectorAll('nav a').forEach(a => {
     const ici = a.dataset.o === (DANS_ETAPES.includes(o) ? 'creation' : horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
-    if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
-    else a.removeAttribute('aria-current');
+    if (ici) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  // Sur une page du menu : « Plus » est l'onglet allumé, et dit quelle page est ouverte (pour les lecteurs d'écran).
+  const pl = $('#plus'), dansPlus = PLUS.includes(o);
+  if (pl) { pl.classList.toggle('actif', dansPlus); if (dansPlus) pl.setAttribute('aria-label', `Plus, page ouverte : ${nomOnglet(o)}`); else pl.removeAttribute('aria-label'); $('#menuPlus').hidden = true; pl.setAttribute('aria-expanded', 'false'); }
+  if (dansPlus) retenir('vu_' + o, String(Date.now()));
+  pointsPlus();
   $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
   if (o === 'accueil') pageAccueil();
   else if (o === 'messages') { etat.conv = etat.convVoulue || null; etat.convVoulue = null; pageMessages(); }
@@ -330,6 +371,8 @@ function actualiser(c) {
   if (!$('#page')) return;
   const o = etat.onglet;
   if (c === 'membres') $('#compte').textContent = (monNom()[0] || '?').toUpperCase();
+  if (PLUS.includes(o)) retenir('vu_' + o, String(Date.now()));
+  pointsPlus();
   if (o === 'accueil') pageAccueil();
   else if (o === 'messages') { if (c === 'membres') { if (etat.conv) fil(); else listeConv(); } }
   else if (ONGLETS[o] && (c === o || c === 'membres' || c === 'reglages')) { filtresListe(o); lignes(o); if (o === 'brouillons') cartesOutils(); }
@@ -521,13 +564,12 @@ function compteEtape(e) {
 }
 function pisteCreation() {
   const n = CREATION.map(compteEtape), f = n.reduce((s, x) => s + x.faites, 0), t = n.reduce((s, x) => s + x.total, 0);
-  const encours = CREATION.find((e, i) => n[i].faites < n[i].total);
-  // Repliée par défaut : l'accueil montre d'abord ce qui est urgent. Ouverte ou fermée, c'est retenu sur l'appareil.
+  // Sous « Votre prochaine étape » : le total en petit, et de quoi déplier toutes les étapes. Ouvert ou fermé, c'est retenu sur l'appareil.
   return `<details class="piste" id="piste" aria-label="Les étapes de la création"${retenir('piste') === 'ouverte' ? ' open' : ''}>
-      <summary class="piste-tete"><h2>${f} sur ${t}</h2><p>cases cochées pour créer l’entreprise${encours ? `. En ce moment : <b>${ech(encours.court)}</b>` : ''}</p>
-        <span class="piste-barre" style="--fait:${t ? f / t : 1}"></span><span class="piste-voir"><span class="si-ferme">Voir les ${CREATION.length} étapes ▾</span><span class="si-ouvert">Replier les étapes ▴</span></span></summary>
-      ${CREATION.map((e, i) => { const fin = n[i].total && n[i].faites === n[i].total;
-        return `<a class="couloir${fin ? ' finie' : ''}" href="#creation" data-etape="${e.k}" style="--fait:${n[i].total ? n[i].faites / n[i].total : 1}"><span class="couloir-nom">${fin ? '<span class="couloir-ok" aria-hidden="true">✓</span>' : ''}${ech(e.court)}</span><span class="couloir-nb">${fin ? 'Terminée' : `${n[i].faites} sur ${n[i].total}`}</span><i></i></a>`; }).join('')}
+      <summary class="piste-tete"><span>Au total : <b>${f} sur ${t}</b> points</span>
+        <span class="piste-voir"><span class="si-ferme">Voir les ${CREATION.length} étapes ▾</span><span class="si-ouvert">Replier les étapes ▴</span></span></summary>
+      <div class="piste-liste">${CREATION.map((e, i) => { const fin = n[i].total && n[i].faites === n[i].total;
+        return `<a class="couloir${fin ? ' finie' : ''}" href="#creation" data-etape="${e.k}" style="--fait:${n[i].total ? n[i].faites / n[i].total : 1}"><span class="couloir-nom">${fin ? '<span class="couloir-ok" aria-hidden="true">✓</span>' : ''}${ech(e.court)}</span><span class="couloir-nb">${fin ? 'Terminée' : `${n[i].faites} sur ${n[i].total}`}</span><i></i></a>`; }).join('')}</div>
     </details>`;
 }
 // Les réponses écrites sous un point retiré du guide.
@@ -537,7 +579,7 @@ const anciennes = k => Object.entries(ANCIENS).filter(([id, [e]]) => e === k && 
 const questionDe = e => (q => q.charAt(0).toUpperCase() + q.slice(1))((e.intro.match(/^La question : [^?]*\?/) || [''])[0].replace(/^La question : /, ''));
 function blocAvancer() {
   const n = CREATION.map(compteEtape), i = n.findIndex(x => x.faites < x.total);
-  if (i < 0) return '<section class="avancer"><h2>Où on en est</h2><p>Toutes les cases sont cochées : l’entreprise est lancée. Bravo !</p></section>';
+  if (i < 0) return '<section class="avancer" id="prochaine"><h2>Votre prochaine étape</h2><p>Tous les points sont cochés : l’entreprise est lancée. Bravo !</p></section>';
   const e = CREATION[i], o = objet('creation'), ici = x => creaDe(x.crea).includes(e.k), suivante = CREATION[i + 1];
   const reste = casesComptees(e).filter(c => !o['c_' + c[0]]);
   const ecrits = reste.filter(c => aUneReponse(o, c[0])), vides = reste.filter(c => !aUneReponse(o, c[0]));
@@ -556,9 +598,14 @@ function blocAvancer() {
     dem.length && groupe(pluriel(dem.length, 'démarche à finir', 'démarches à finir'),
       dem.slice(0, MAX).map(d => lien('demarches', d, d.nom, `<span class="qui">${ech(d.qui || 'À décider')}</span>`)).join(''), encore(dem, ''))
   ].filter(Boolean);
-  return `<section class="avancer"><h2>Où on en est</h2>
-    <p>Vous en êtes à <b>${ech(e.nom)}</b> : ${n[i].faites} sur ${pluriel(n[i].total, 'case cochée', 'cases cochées')}.</p>
+  // Un seul bouton principal : il ouvre l'onglet Étapes sur cette étape, dépliée.
+  const num = (e.nom.match(/^Étape (\d+)/) || [])[1], fait = n[i].total ? n[i].faites / n[i].total : 0;
+  return `<section class="avancer" id="prochaine"><h2>Votre prochaine étape</h2>
+    <p class="avancer-etape">${ech(e.nom)}</p>
+    <p class="avancer-nb"><b>${n[i].faites} sur ${n[i].total}</b> <span>${n[i].total > 1 ? 'points faits' : 'point fait'}</span></p>
+    <span class="avancer-barre" role="progressbar" aria-label="Avancée de l’étape" aria-valuemin="0" aria-valuemax="${n[i].total}" aria-valuenow="${n[i].faites}" style="--fait:${fait}"></span>
     ${questionDe(e) ? `<p class="avancer-q">${ech(questionDe(e))}</p>` : ''}
+    <p class="avancer-go"><a class="plein" href="#creation" data-etape="${e.k}">${num ? `Continuer l’étape ${num}` : `Continuer : ${ech(e.court)}`}</a></p>
     ${actions.join('')}
     <p class="petit">${suivante ? `Ensuite : ${ech(suivante.court)}. ` : ''}Un point ne vous concerne pas ? Touchez « Pas pour nous » dans l’étape : il ne compte plus.</p></section>`;
 }
@@ -625,14 +672,20 @@ function pageCreation() {
       ${r.retenues.length ? `<button class="lien petit" data-reprendre="${id}">Mettre les idées retenues dans notre réponse</button>` : ''}</div>`;
   };
   const sansDem = D('demarches').filter(x => !creaDe(x.crea).length), sansQ = D('questions').filter(x => !creaDe(x.crea).length);
+  // En haut : une phrase, des liens discrets sur une ligne, et le reste de l'explication replié. L'étape en cours reste visible sans défiler.
   p.innerHTML = `<div class="titre"><h2>Les étapes de la création</h2></div>
-    <div class="raccourcis"><button class="plein" data-ajoute="demarches" data-k="">Ajouter une démarche</button><button class="plein" data-ajoute="questions" data-k="">Ajouter une question</button>
-      <a class="bouton-clair" href="#demarches">Toutes les démarches</a><a class="bouton-clair" href="#questions">Toutes les questions</a></div>
-    <p><button class="lien" id="pdfTout">Exporter tout en PDF</button></p>
-    <p class="aide">Sous chaque point : chacun écrit sa réponse dans « Réponses de chacun », puis vous écrivez ensemble la réponse commune, par exemple en réunion. Tout s’enregistre tout seul. « Exporter en PDF » met tout en forme, étape par étape. Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
+    <p class="raccourcis"><button class="lien" data-ajoute="demarches" data-k="">Ajouter une démarche</button><button class="lien" data-ajoute="questions" data-k="">Ajouter une question</button><a class="lien" href="#demarches">Toutes les démarches</a><a class="lien" href="#questions">Toutes les questions</a></p>
+    <p class="aide etapes-aide">Cochez chaque point quand il est fait. Un point ne vous concerne pas ? Touchez « Pas pour nous ».</p>
+    <details class="comment"><summary>Comment ça marche ?</summary>
+      <ul><li>Sous chaque point, chacun écrit sa réponse dans « Réponses de chacun ». Toute l’équipe la voit.</li>
+        <li>Ensuite, vous écrivez ensemble « Notre réponse commune », par exemple en réunion.</li>
+        <li>Tout s’enregistre tout seul, pas besoin de bouton.</li>
+        <li>« Exporter en PDF » met en forme les réponses communes, étape par étape : c’est ce que vous pouvez montrer à la banque ou à la CCI.</li>
+        <li>Un point « Pas pour nous » (par exemple « Pour une société » si vous partez en micro-entreprise) ne compte plus.</li>
+        <li>On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</li></ul></details>
     ${CREATION.map(e => { const n = compteEtape(e), ouvert = vise ? vise === e.k : premiere ? e === encours : ouvertes.has(e.k);
       return `<details class="etape-crea" id="etape-${e.k}" data-k="${e.k}"${ouvert ? ' open' : ''}>
-        <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}">${n.faites} sur ${n.total}</span></summary>
+        <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}"><b>${n.faites} sur ${n.total}</b><span>${n.total > 1 ? 'points' : 'point'}</span></span></summary>
         <p class="aide">${ech(e.intro)}</p>
         ${e.tableau ? `<table class="statuts"><thead><tr><th>Si on est…</th><th>Formes possibles</th></tr></thead><tbody>${e.tableau.map(r => `<tr><td>${ech(r[0])}</td><td>${ech(r[1])}</td></tr>`).join('')}</tbody></table>` : ''}
         ${e.outil && outilsPresents().some(t => t.id === e.outil[0]) ? `<p><a class="lien" href="#${e.outil[0]}">${ech(e.outil[1])}</a></p>` : ''}
@@ -641,10 +694,11 @@ function pageCreation() {
         ${lies(e)}
         <p><button class="lien" data-pdf="${e.k}">Exporter cette étape en PDF</button></p>
       </details>`; }).join('')}
-    ${sansDem.length || sansQ.length ? `<details class="etape-crea" id="etape-sans" data-k="sans"${ouvertes.has('sans') ? ' open' : ''}><summary><span class="etape-nom">Pas encore rangé dans une étape</span><span class="etape-nb">${sansDem.length + sansQ.length}</span></summary>
+    ${sansDem.length || sansQ.length ? `<details class="etape-crea" id="etape-sans" data-k="sans"${ouvertes.has('sans') ? ' open' : ''}><summary><span class="etape-nom">Pas encore rangé dans une étape</span><span class="etape-nb"><b>${sansDem.length + sansQ.length}</b><span>à ranger</span></span></summary>
       <p class="aide">Ouvrez une ligne et cochez son étape : elle ira à sa place.</p>
       ${sansDem.length ? `<h3 class="sous-titre">Démarches</h3><ul class="lignes" data-coll="demarches">${sansDem.map(d => ligneDemarche(d, true)).join('')}</ul>` : ''}
       ${sansQ.length ? `<h3 class="sous-titre">Questions</h3><ul class="lignes" data-coll="questions">${sansQ.map(q => ligne('questions', q)).join('')}</ul>` : ''}</details>` : ''}
+    <p><button class="lien" id="pdfTout">Exporter toutes les étapes en PDF</button></p>
     <p class="petit source">D’après Bpifrance Création, les CCI, Entreprendre Service Public et les sites officiels (guide de décembre 2026). Les points marqués « (conseil) » sont des conseils, sans source officielle.</p>`;
   const met = (id, v) => enregistre(garde('creation', { ['c_' + id]: v, ['q_' + id]: v ? monNom() : '', ['t_' + id]: v ? Date.now() : 0 }, 'creation'));
   p.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => met(b.dataset.case, o['c_' + b.dataset.case] === 'fait' ? '' : 'fait'); });
@@ -678,7 +732,7 @@ function pageCreation() {
   p.querySelectorAll('[data-pdf]').forEach(b => { b.onclick = () => imprimerCreation(CREATION.filter(e => e.k === b.dataset.pdf)); });
   p.querySelectorAll('[data-ajoute]').forEach(b => { b.onclick = () => ouvrir(b.dataset.ajoute, null, { crea: b.dataset.k }); });
   p.querySelectorAll('.lies [data-prendre]').forEach(b => { b.onclick = () => { const f = D('fichiers').find(x => x.id === b.dataset.prendre); if (f) voirOuPrendre(f); }; });
-  if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView(); }
+  if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView({ block: 'start' }); }
 }
 
 /* ---------- Accueil ---------- */
@@ -697,8 +751,8 @@ function pageAccueil() {
     .sort((a, b) => (a.pourLe || '9').localeCompare(b.pourLe || '9'));
   const gens = [...new Set(prenoms().concat(...dem.map(d => nomsDans(d.qui))))].concat(dem.some(d => d.statut !== 'Fait' && concerne(d, 'À décider')) ? ['À décider'] : []);
 
-  const creationBloc = `<section class="creation-accueil">${pisteCreation()}
-    ${etat.charge.reglages ? blocAvancer() : ''}</section>`;
+  // En premier : la prochaine étape, puis le total en petit (et toutes les étapes, repliées).
+  const creationBloc = `<section class="creation-accueil">${etat.charge.reglages ? blocAvancer() : ''}${pisteCreation()}</section>`;
   const installBloc = !installee() && !retenir('tuto_vu') ? `<section class="bloc-appel" id="blocInstaller"><h2>Installer l’appli sur cet appareil</h2><p>Une icône sur votre écran, comme une vraie appli : plus besoin de passer par internet pour l’ouvrir.</p>
       <p class="actions"><button class="plein" data-tuto>Voir comment faire</button><button class="lien" id="plusTard">Plus tard</button></p></section>` : '';
 
@@ -708,6 +762,7 @@ function pageAccueil() {
     ${vide ? `<section class="bloc-appel"><h2>Le suivi est vide</h2><p>Importez le fichier « donnees-suivi.json » pour retrouver tout ce qui était dans le Google Sheet, ou commencez par ajouter une démarche.</p>
       <label class="bouton plein">Importer le fichier<input type="file" id="import" accept=".json,application/json" hidden></label></section>
     ${creationBloc}${installBloc}` : `
+    ${creationBloc}
     <section class="reperes">
       <a href="#demarches"><b>${faites} sur ${dem.length} démarches faites</b><span${retards ? ' class="alerte"' : ''}>${retards ? pluriel(retards, 'démarche en retard', 'démarches en retard') : 'Aucune en retard'}</span></a>
       <a href="#rendezvous"><b>${rdv ? ech(dateFr(rdv.date, true)) : 'Aucune date fixée'}</b><span>${rdv ? 'Prochain rendez-vous : ' + ech(rdv.nom) + (rdv.heure ? ', ' + ech(rdv.heure.replace(':', ' h ')) : '') : 'Prochain rendez-vous'}${aPrendre ? `. Encore ${aPrendre} à prendre.` : ''}</span></a>
@@ -717,7 +772,7 @@ function pageAccueil() {
     <section><h2>Mes démarches</h2>
       ${miennes.length ? `<ul class="lignes">${miennes.slice(0, 6).map(d => ligneDemarche(d, true)).join('')}</ul>${miennes.length > 6 ? `<p><button class="lien" id="toutes">Voir mes ${miennes.length} démarches</button></p>` : ''}`
         : '<p class="vide">Rien à votre nom pour le moment.</p>'}</section>
-    ${creationBloc}${installBloc}
+    ${installBloc}
     ${blocChangements()}
     <section><h2>Par personne</h2>
       <table><thead><tr><th>Qui</th><th>Pas finies</th><th>En cours</th><th>En retard</th></tr></thead><tbody>
@@ -1642,7 +1697,7 @@ function cartesOutils() {
   const z = $('#cartesOutils'); if (!z) return;
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
   const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
-  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b><span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
+  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b>${PHRASES[o] ? `<span class="carte-phrase">${ech(PHRASES[o])}</span>` : ''}<span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
     <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Changer l’étape : ${ech(nom)}">Changer d’étape</button></span></div>`;
   const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
     site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
@@ -1653,12 +1708,23 @@ function cartesOutils() {
     statuts: (({ s, remplis }) => !remplis ? 'SAS ou SARL : une grille à remplir' : s[0].points === s[1].points ? 'Égalité pour l’instant' : `Penche pour la ${s[0].points > s[1].points ? s[0].n : s[1].n}`)(scoresStatuts()) };
   const enleves = Object.keys(FOURNIS).filter(o => otes['x_' + o]);
   z.innerHTML = Object.keys(FOURNIS).filter(o => !enleves.includes(o)).map(o => carte(o, FOURNIS[o], textes[o])).join('') + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
-    + '<button type="button" class="carte-plus" id="nouveauTableau"><b>Créer un tableau d’idées</b><span>Choisissez les cases, tout le monde peut le remplir</span></button>'
+    + `<button type="button" class="carte-plus" id="nouveauTableau"><b>Tableau d’idées</b><span class="carte-phrase">${PHRASES.tableau}</span><span>Choisissez les cases, puis remplissez-le ensemble</span></button>`
     + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
   z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => rangerOutil(b.dataset.etapes); });
   z.querySelectorAll('[data-remet]').forEach(b => { b.onclick = () => enregistre(garde('outils', { ['x_' + b.dataset.remet]: false }, 'outils'), 'Remis, avec son contenu.'); });
 }
+// À quoi sert chaque outil, en une phrase : sur sa carte et en haut de sa page.
+const PHRASES = {
+  bmc: 'Résumer tout votre projet sur une seule page : vos clients, votre offre, vos revenus et vos coûts.',
+  soncase: 'Trouver les arguments qui donnent envie d’acheter, selon ce qui compte pour chaque client : sécurité, prix, nouveauté, confort…',
+  site: 'Préparer le texte de votre futur site internet, à plusieurs.',
+  creneaux: 'Voir à quoi ressemble une journée de travail découpée en créneaux.',
+  prevision: 'Estimer vos ventes et vos dépenses : l’appli calcule si votre activité gagne de l’argent.',
+  planfi: 'Lister ce qu’il faut pour démarrer et d’où viendra l’argent.',
+  statuts: 'Comparer les formes d’entreprise pour choisir la vôtre.',
+  tableau: 'Créer un tableau que toute l’équipe peut remplir.'
+};
 // Les outils fournis par l'appli : les supprimer les retire de la liste pour toute l'équipe, mais garde leur contenu.
 const FOURNIS = { bmc: 'Business Model Canvas (BMC)', soncase: SONCASE.nom, site: 'Ébauche du site internet', creneaux: 'Essai de créneaux', prevision: 'Prévisionnel simple', planfi: 'Plan de financement', statuts: 'Comparatif des statuts' };
 function oterOutil(o) {
@@ -1676,7 +1742,7 @@ function rangerOutil(o) {
 // En haut, la ligne « Rangé dans » permet de changer ses étapes.
 function ajouterPied(p, o) {
   const titre = p.querySelector('.titre'), n = nomCrea(creaOutil(o));
-  if (titre) { titre.insertAdjacentHTML('afterend', `<p class="range-outil">${n ? `Rangé dans : <b>${ech(n)}</b>` : 'Rangé dans aucune étape'} <button type="button" class="lien" data-range-outil>Changer d’étape</button></p>`);
+  if (titre) { titre.insertAdjacentHTML('afterend', `${PHRASES[o] ? `<p class="phrase-outil">${ech(PHRASES[o])}</p>` : ''}<p class="range-outil">${n ? `Rangé dans : <b>${ech(n)}</b>` : 'Rangé dans aucune étape'} <button type="button" class="lien" data-range-outil>Changer d’étape</button></p>`);
     p.querySelector('[data-range-outil]').onclick = () => rangerOutil(o); }
   p.insertAdjacentHTML('beforeend', `<p class="pied-outil"><button type="button" class="lien danger" data-ote="${ech(o)}">Supprimer cet outil</button></p>`);
   p.querySelector('.pied-outil [data-ote]').onclick = () => { oterOutil(o); if (FOURNIS[o]) location.hash = 'brouillons'; };

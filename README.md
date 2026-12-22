@@ -48,6 +48,14 @@ Chaque avis « D'accord » ou « Pas d'accord » dans un outil garde sa date (`v
 Appli ouverte : quand quelqu'un met une démarche, une question… au nom de la personne, un message le dit, avec « Voir ».
 Une réponse écrite dans les étapes de la création n'a pas de date à elle : elle apparaît comme « Réponse écrite ou changée », sans dire laquelle.
 
+## Barre d'onglets
+
+Dans la barre : Accueil, Étapes, Outils et Messages (avec le nombre de messages non lus). Le menu « Plus » (`BARRE` et `PLUS` dans app.js) contient Réunions, Rendez-vous, Clients, Infos et liens et Fichiers. Toutes les adresses (`#reunions`, `#fichiers`, `#brouillons`, `#creation`…) marchent comme avant. Sur une page du menu, « Plus » est allumé et la page a son titre.
+
+Le menu s'ouvre au doigt, à la souris ou au clavier (Entrée, flèches haut et bas, Début, Fin), et se ferme avec Échap, en touchant ailleurs ou en le quittant au clavier. Le bouton a `aria-expanded` et `aria-controls`.
+
+Un point jaune sur « Plus » (et un point sur la ligne du menu) dit que quelqu'un d'autre a changé quelque chose dans une de ces pages depuis votre dernière visite de cette page. Ce qui est « vu » est retenu sur l'appareil (`suivi_vu_<page>` dans le stockage du navigateur), pas dans Firebase.
+
 ## Clients (onglet Clients)
 
 Une fiche par entreprise (collection `clients`) : ville, taille ou secteur, où on en est (Piste, Contactée, Rendez-vous, Proposition envoyée, Pilote, Client, Pas intéressée), personne à contacter et comment la joindre (coordonnées professionnelles seulement), prochaine action avec sa date et qui s'en occupe, historique des échanges.
@@ -65,9 +73,9 @@ Tant que les nouvelles règles ne sont pas publiées dans la console, les onglet
 
 Sous chaque point : « Réponses de chacun » (`p_<point>_<adresse>`, avec sa date `pt_…` ; repliées sauf pour les points personnels ou si quelqu'un a répondu), puis « Notre réponse commune » (`r_<point>`), à écrire ensemble en réunion. Le PDF ne montre que la réponse commune : ce sur quoi toute l'équipe est d'accord (pour la banque, la CCI…).
 
-C'est l'onglet « Étapes », juste après Accueil. Il remplace les onglets Démarches et Questions : chaque étape montre ses points, ses démarches et ses questions. En haut : « Ajouter une démarche », « Ajouter une question », « Toutes les démarches » et « Toutes les questions » (les listes complètes, `#demarches` et `#questions`). Ce qui n'est rangé dans aucune étape apparaît en bas, sous « Pas encore rangé dans une étape ».
+C'est l'onglet « Étapes », juste après Accueil. Il remplace les onglets Démarches et Questions : chaque étape montre ses points, ses démarches et ses questions. En haut : quatre liens discrets (« Ajouter une démarche », « Ajouter une question », « Toutes les démarches » et « Toutes les questions », les listes complètes `#demarches` et `#questions`), une phrase courte, et le reste de l'explication dans « Comment ça marche ? », replié. « Exporter toutes les étapes en PDF » est en bas de la page. Dans l'en-tête de chaque étape, « 3 sur 5 » (points faits sur points qui comptent) est le chiffre principal. Ce qui n'est rangé dans aucune étape apparaît en bas, sous « Pas encore rangé dans une étape ».
 
-L'accueil montre les 7 étapes de la création d'entreprise, puis « Après : démarrer » (79 cases), d'après le guide de décembre 2026. Chaque étape commence par sa question (« La question : … »). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
+L'accueil commence par « Votre prochaine étape » : la première étape pas finie, « 3 sur 5 » en grand avec une barre, sa question, et un seul bouton « Continuer l'étape N » qui ouvre l'onglet Étapes sur cette étape, dépliée. Dessous, en petit : « Au total : 3 sur 78 points », et un lien pour déplier les 7 étapes de la création d'entreprise, puis « Après : démarrer » (79 cases), d'après le guide de décembre 2026. Chaque étape commence par sa question (« La question : … »). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
 
 Le BMC n'est plus une étape : ses 9 cases (`bm1` à `bm9`) sont dans l'étude de marché, comme outil. Elles se cochent et se remplissent, mais ne comptent pas dans l'avancement (troisième élément `'outil'`). L'ancienne clé d'étape `bmc` est lue comme `marche` (`ALIAS_CREA`), dans les fiches, les fichiers, les outils et les réunions (`syn_bmc` s'affiche avec l'étude de marché). Les points retirés du guide sont dans `ANCIENS` : leur réponse reste affichée en bas de leur étape, et dans le PDF.
 
@@ -75,7 +83,7 @@ Certains points demandent une réponse par personne (`CHACUN` : le bilan personn
 
 Les documents de `reglages` s'enregistrent en fusion (`BASE.fusionne`, `set` avec `merge`) : à l'ouverture, l'appli peut afficher une copie ancienne gardée sur l'appareil avant celle du serveur, et écrire le document entier effacerait alors ce qu'il contient.
 
-« Où on en est » (accueil) prend la première étape pas finie et propose : cocher les points qui ont déjà une réponse, les prochains points à travailler, les questions ouvertes et les démarches pas finies de l'étape. Ce sont des règles simples, pas un avis.
+« Votre prochaine étape » (accueil) prend la première étape pas finie et propose aussi : cocher les points qui ont déjà une réponse, les prochains points à travailler, les questions ouvertes et les démarches pas finies de l'étape. Ce sont des règles simples, pas un avis.
 
 Les listes Démarches et Questions sont rangées par étape de la création (une ligne dans deux étapes apparaît dans les deux ; sans étape : « Général »). Les anciens champs `etape` (démarches) et `theme` (questions) restent dans les données mais ne sont plus affichés.
 
@@ -91,7 +99,7 @@ Les démarches, les questions, les infos et liens, les idées d'outils et les fi
 
 ## Outils à ouvrir (onglet Outils)
 
-L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) : les données ne changent pas. En haut « Nos outils », en dessous « Idées d'outils ».
+L'onglet garde l'identifiant `brouillons` (collection et adresse `#brouillons`) : les données ne changent pas. En haut « Nos outils », en dessous « Idées d'outils ». Chaque outil a une phrase qui dit à quoi il sert (`PHRASES` dans app.js), sur sa carte et en haut de sa page.
 
 - **Tableaux d'idées** (`#bmc`, `#soncase`, `#tableau-…`) : chacun ajoute ses idées et dit « D'accord » ou « Pas d'accord ». Le BMC suit la numérotation et la disposition de la CCI Savoie, à l'écran (large) et dans le PDF. Tout éditeur peut créer un tableau, sans toucher au code. Une idée = un document `reglages/idee-…`.
 - **Ébauche du site** (`#site`) : l'aperçu d'une page dont on écrit les textes. Visible par l'équipe seulement.
