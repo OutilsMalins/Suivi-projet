@@ -61,7 +61,7 @@ with sync_playwright() as p:
     ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-marche').open && document.querySelector('#etape-formalites').open"))
     navs = g.locator('nav a').all_inner_texts(); ok('menu : onglet Étapes en 2e, plus d’onglets Démarches ni Questions', navs[1] == 'Étapes' and 'Démarches' not in navs and 'Questions' not in navs)
     ok('Étapes : boutons pour ajouter une démarche, une question, et voir toutes les listes', all(g.query_selector(x) for x in ('.raccourcis [data-ajoute=demarches][data-k=""]', '.raccourcis [data-ajoute=questions][data-k=""]', '#page a[href="#demarches"]', '#page a[href="#questions"]')))
-    g.click('#page a[href="#demarches"]'); att('Ajouter une démarche'); ok('toutes les démarches : liste complète, onglet Étapes allumé, retour aux étapes', g.inner_text('nav a[aria-current]') == 'Étapes' and g.locator('#lignes .ligne').count() == 36 and g.query_selector('a[href="#creation"]'))
+    g.click('#page a[href="#demarches"]'); g.wait_for_selector('#lignes .ligne'); ok('toutes les démarches : liste complète, onglet Étapes allumé, retour aux étapes', g.inner_text('nav a[aria-current]') == 'Étapes' and g.locator('#lignes .ligne').count() == 36 and g.query_selector('a[href="#creation"]'))
     g.click('a[href="#creation"]'); att('Les étapes de la création'); g.click('.raccourcis [data-ajoute=demarches]'); g.wait_for_selector('#fFiche'); g.fill('#fFiche [name=nom]', 'Démarche sans étape'); g.click('#fFiche .fiche-pied .plein'); att('Pas encore rangé dans une étape')
     g.click('#etape-sans summary'); ok('une démarche sans étape reste visible dans l’onglet Étapes', 'Démarche sans étape' in g.inner_text('#etape-sans'))
     dse = next(k for k, v in docs('demarches').items() if v['nom'] == 'Démarche sans étape'); g.evaluate("k=>BASE.supprime('demarches', k.split('/')[1])", dse); g.wait_for_timeout(100)
@@ -389,7 +389,10 @@ with sync_playwright() as p:
 
     # Chacun sa réponse : Basile écrit son bilan personnel, sans toucher à celui des autres
     aller('creation'); att('Les étapes de la création'); g.click('#etape-avant summary') if not g.evaluate("document.querySelector('#etape-avant').open") else None
-    ok('bilan personnel : une case par personne, pas de case commune', g.locator('#etape-avant [data-moi=av3]').count() == 1 and g.locator('#etape-avant [data-rep=av3]').count() == 0 and 'Chacun écrit sa réponse' in g.inner_text('#etape-avant'))
+    ok('bilan personnel : réponses de chacun ouvertes, et la réponse commune en dessous', g.locator('#etape-avant [data-moi=av3]').count() == 1 and g.locator('#etape-avant [data-rep=av3]').count() == 1 and g.evaluate("document.querySelector('details[data-perso=av3]').open") and 'Chacun écrit sa réponse' in g.inner_text('#etape-avant'))
+    ok('tous les points : une réponse perso (repliée si personne n’a répondu) et une réponse commune', g.locator('#etape-avant [data-moi]').count() == g.locator('#etape-avant [data-rep]').count() == 6 and not g.evaluate("document.querySelector('details[data-perso=av1]').open") and '0 sur 2' in g.inner_text('details[data-perso=av1] summary'))
+    g.click('details[data-perso=av1] summary'); g.fill('[data-moi=av1]', 'Idée vue par Basile'); g.press('[data-moi=av1]', 'Tab'); g.wait_for_timeout(150)
+    ok('réponse perso sur un point ordinaire : enregistrée à son nom, la case reste ouverte', docs('reglages')['reglages/creation'].get('p_av1_basile_test_fr') == 'Idée vue par Basile' and g.evaluate("document.querySelector('details[data-perso=av1]').open"))
     ok('« tester l’activité » est passé dans l’étude de marché', g.locator('#etape-avant [data-case=av8]').count() == 0 and g.locator('#etape-marche [data-case=av8]').count() == 1 and '0 sur 6' in g.inner_text('#etape-avant summary'))
     g.fill('[data-moi=av3]', 'Bilan de Basile'); g.press('[data-moi=av3]', 'Tab'); g.wait_for_timeout(150)
     cr = docs('reglages')['reglages/creation']; ok('réponse personnelle enregistrée à son nom', cr.get('p_av3_basile_test_fr') == 'Bilan de Basile' and cr.get('pt_av3_basile_test_fr', 0) > 0 and 'r_av3' not in cr)
@@ -399,19 +402,16 @@ with sync_playwright() as p:
     # à l'ouverture, une fenêtre montre les nouveautés, ce qui est à son nom en premier
     g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes')
     ok('nouveautés à l’ouverture : « Pour vous » en premier, avec qui a fait quoi', pn.index('Pour vous') < pn.index('Le reste') and 'Basile a modifié 6 questions à votre nom' in pn and 'Quel nom ?' in pn and 'Basile a ajouté une question' in pn)
-    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a écrit sa réponse sous un point', 'Basile a modifié 13 questions', 'Basile a modifié 6 questions à votre nom', 'Pour vous', 'Nouveau')))
+    ok('ce qui a changé : les ajouts et modifications de Basile', all(x in t for x in ('Basile a écrit sa réponse sous 2 points', 'Basile a modifié 13 questions', 'Basile a modifié 6 questions à votre nom', 'Pour vous', 'Nouveau')))
     g.click('#fNouveautes button:has-text("Quel nom ?")'); g.wait_for_selector('#fFiche'); ok('un changement s’ouvre d’un clic', g.input_value('[name=nom]') == 'Quel nom ?'); g.click('#fermer')
-    ok('nouveautés : une réponse personnelle dit qui l’a écrite, en tête de liste', t.index('Basile a écrit sa réponse sous un point') < t.index('Basile a modifié 13 questions'))
+    ok('nouveautés : une réponse personnelle dit qui l’a écrite, en tête de liste', t.index('Basile a écrit sa réponse sous 2 points') < t.index('Basile a modifié 13 questions'))
     aller('creation'); att('Les étapes de la création'); g.click('#etape-avant summary') if not g.evaluate("document.querySelector('#etape-avant').open") else None
-    ok('Alix voit la réponse de Basile, et sa case à elle est vide', 'Bilan de Basile' in g.inner_text('#etape-avant .reponse-de') and g.input_value('[data-moi=av3]') == '')
+    ok('Alix voit la réponse de Basile, et sa case à elle est vide', 'Bilan de Basile' in g.inner_text('#etape-avant [data-perso=av3] .reponse-de') and g.input_value('[data-moi=av3]') == '')
     g.fill('[data-moi=av3]', 'Bilan d’Alix'); g.press('[data-moi=av3]', 'Tab'); g.wait_for_timeout(150)
     cr = docs('reglages')['reglages/creation']; ok('deux réponses côte à côte, aucune effacée', cr.get('p_av3_alix_test_fr') == 'Bilan d’Alix' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile')
-    g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(120)
-    ok('ancienne réponse commune : gardée et modifiable', 'Écrit avant dans la case commune' in g.inner_text('#etape-avant') and g.input_value('#etape-avant [data-rep=av3]') == 'Ancien bilan commun')
-    g.click('[data-pdf=avant]'); t2 = g.evaluate('window.imprime') or ''; ok('PDF : chaque réponse avec son prénom', 'Basile :' in t2 and 'Bilan de Basile' in t2 and 'Alix :' in t2 and 'Ancien bilan commun' in t2)
-    g.click('[data-deplace=av3]'); att('C’est dans votre réponse'); cr = docs('reglages')['reglages/creation']
-    ok('« Le mettre dans ma réponse » : l’ancienne réponse passe à la suite de la mienne', cr.get('p_av3_alix_test_fr') == 'Bilan d’Alix\nAncien bilan commun' and cr.get('r_av3') == '' and g.locator('#etape-avant [data-rep=av3]').count() == 0)
-    g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(80)
+    g.evaluate("document.activeElement.blur()"); g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(120)
+    ok('réponse commune : gardée et modifiable à côté des réponses de chacun', g.input_value('#etape-avant [data-rep=av3]') == 'Ancien bilan commun' and 'Bilan de Basile' in g.inner_text('#etape-avant [data-perso=av3]'))
+    g.click('[data-pdf=avant]'); t2 = g.evaluate('window.imprime') or ''; ok('PDF : chaque réponse avec son prénom', 'Basile :' in t2 and 'Bilan de Basile' in t2 and 'Alix :' in t2 and 'Ancien bilan commun' in t2 and 'Réponse commune :' in t2 and 'Idée vue par Basile' in t2)
     g.evaluate("BASE.fusionne('reglages', 'creation', {c_av1: 'fait'})"); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']
     ok('enregistrer une case ne remplace jamais tout le document', cr.get('c_av1') == 'fait' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile' and cr.get('r_av3') == 'Ancien bilan commun')
     g.evaluate("BASE.modifie('reglages', 'creation', {c_av1: '', r_av3: ''})"); g.wait_for_timeout(80); aller('accueil')

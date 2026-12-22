@@ -136,7 +136,7 @@ function enregistre(promesse, ok) {
 const enregistreSansBruit = promesse => { promesse.catch(() => {}); };
 
 /* ---------- État ---------- */
-const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {}, refus: {},
+const etat = { persoOuverts: {}, qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {}, refus: {},
   ecoutesMsg: null, messages: {}, msgCharge: {}, msgRefus: false, lusIci: {}, conv: null, serveur: {}, msgServeur: {} };
 // Onglets ajoutés après coup : tant que les règles Firebase ne sont pas publiées, ils affichent un message au lieu de tout bloquer.
 const NOUVEAUX = ['clients'];
@@ -580,18 +580,19 @@ function pageCreation() {
       <div class="corps"><b>${ech(texte)}</b><span class="infos">${non ? '<span class="pastille gris">Pas pour nous</span>' : ''}${qui ? `<span>${qui}</span>` : ''}
         ${fait ? '' : `<button class="lien petit" data-non="${id}">${non ? 'Nous concerne finalement' : 'Pas pour nous'}</button>`}</span>
         ${non ? '' : depuisOutil(id)}
-        ${non ? '' : CHACUN.has(id) ? chacun(id) : `<label class="reponse">Notre réponse<textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez trouvé ou décidé">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
+        ${non ? '' : chacun(id) + `<label class="reponse">Notre réponse commune<span class="petit"> – à écrire ensemble, par exemple en réunion</span><textarea data-rep="${id}" rows="2" placeholder="Ce que vous avez décidé ensemble">${ech(o['r_' + id] || '')}</textarea></label>${o['w_' + id] && o['r_' + id] ? `<span class="petit">Écrit par ${ech(o['w_' + id])}</span>` : ''}`}</div></li>`;
   };
-  // Chacun sa réponse : la mienne se modifie, celles des autres se lisent.
+  // Sous chaque point : la réponse de chacun (la mienne se modifie, celles des autres se lisent), puis la réponse commune.
+  // Les réponses de chacun sont repliées, sauf pour les points personnels (CHACUN) ou si quelqu'un a déjà répondu.
   const chacun = id => {
-    const moi = cleAvis(etat.qui.mail), autres = reponsesChacun(o, id).filter(r => r.cle !== moi);
+    const moi = cleAvis(etat.qui.mail), toutes = reponsesChacun(o, id), autres = toutes.filter(r => r.cle !== moi);
     const attendus = D('membres').filter(m => m.nom && cleAvis(m.id) !== moi && !autres.some(r => r.cle === cleAvis(m.id))).map(m => m.nom);
-    const avant = String(o['r_' + id] || '').trim();
-    return `<div class="chacun"><p class="petit">Chacun écrit sa réponse. Toute l’équipe la voit.</p>
+    const total = D('membres').filter(m => m.nom).length || 1, ouvert = id in etat.persoOuverts ? etat.persoOuverts[id] : CHACUN.has(id) || toutes.length > 0;
+    return `<details class="chacun" data-perso="${id}"${ouvert ? ' open' : ''}><summary>Réponses de chacun <span class="petit">${toutes.length} sur ${total}</span></summary>
+      <p class="petit">Chacun écrit sa réponse. Toute l’équipe la voit.</p>
       <label class="reponse">Ma réponse<textarea data-moi="${id}" rows="3" placeholder="Votre réponse à vous">${ech(o['p_' + id + '_' + moi] || '')}</textarea></label>
       ${autres.map(r => `<div class="reponse-de"><b>${ech(r.nom)}</b><p class="note">${avecLiens(r.texte)}</p>${r.le ? `<span class="petit">Le ${quand(r.le)}</span>` : ''}</div>`).join('')}
-      ${attendus.length ? `<p class="petit">Pas encore de réponse : ${ech(joindre(attendus))}.</p>` : ''}
-      ${avant ? `<label class="reponse">Écrit avant dans la case commune<textarea data-rep="${id}" rows="2">${ech(o['r_' + id])}</textarea></label><span class="petit">${o['w_' + id] ? `Écrit par ${ech(o['w_' + id])}. ` : ''}Vous pouvez le recopier dans votre réponse, puis vider cette case : elle disparaîtra.</span>${o['w_' + id] === monNom() ? `<button class="lien petit" data-deplace="${id}">Le mettre dans ma réponse</button>` : ''}` : ''}</div>`;
+      ${attendus.length ? `<p class="petit">Pas encore de réponse : ${ech(joindre(attendus))}.</p>` : ''}</details>`;
   };
   // Les démarches et les questions rangées dans cette étape, avec de quoi en ajouter.
   const lies = e => {
@@ -628,7 +629,7 @@ function pageCreation() {
     <div class="raccourcis"><button class="plein" data-ajoute="demarches" data-k="">Ajouter une démarche</button><button class="plein" data-ajoute="questions" data-k="">Ajouter une question</button>
       <a class="bouton-clair" href="#demarches">Toutes les démarches</a><a class="bouton-clair" href="#questions">Toutes les questions</a></div>
     <p><button class="lien" id="pdfTout">Exporter tout en PDF</button></p>
-    <p class="aide">Écrivez votre réponse sous chaque point : elle s’enregistre toute seule. « Exporter en PDF » met tout en forme, étape par étape. Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
+    <p class="aide">Sous chaque point : chacun écrit sa réponse dans « Réponses de chacun », puis vous écrivez ensemble la réponse commune, par exemple en réunion. Tout s’enregistre tout seul. « Exporter en PDF » met tout en forme, étape par étape. Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
     ${CREATION.map(e => { const n = compteEtape(e), ouvert = vise ? vise === e.k : premiere ? e === encours : ouvertes.has(e.k);
       return `<details class="etape-crea" id="etape-${e.k}" data-k="${e.k}"${ouvert ? ' open' : ''}>
         <summary><span class="etape-nom">${ech(e.nom)}</span><span class="etape-nb${n.total && n.faites === n.total ? ' fini' : ''}">${n.faites} sur ${n.total}</span></summary>
@@ -658,11 +659,7 @@ function pageCreation() {
     const id = t.dataset.moi, k = 'p_' + id + '_' + cleAvis(etat.qui.mail), v = t.value.trim();
     if (v !== String(objet('creation')[k] || '').trim()) enregistre(garde('creation', { [k]: v, ['pt_' + k.slice(2)]: v ? Date.now() : 0 }, 'creation'));
   };
-  // Ce que j'avais écrit dans la case commune passe dans ma réponse, d'un clic.
-  p.querySelectorAll('[data-deplace]').forEach(b => { b.onclick = () => {
-    const id = b.dataset.deplace, cr = objet('creation'), k = 'p_' + id + '_' + cleAvis(etat.qui.mail), mien = String(cr[k] || '').trim(), avant = String(cr['r_' + id] || '').trim();
-    if (avant) enregistre(garde('creation', { [k]: (mien ? mien + '\n' : '') + avant, ['pt_' + k.slice(2)]: Date.now(), ['r_' + id]: '', ['w_' + id]: '' }, 'creation'), 'C’est dans votre réponse.');
-  }; });
+  p.querySelectorAll('details[data-perso]').forEach(d => { d.ontoggle = () => { etat.persoOuverts[d.dataset.perso] = d.open; }; });
   p.querySelectorAll('[data-rep],[data-moi]').forEach(t => {
     const sauve1 = t.dataset.moi ? sauveMoi : sauve;
     let minuterie;
@@ -1572,10 +1569,9 @@ function imprimerCreation(etapes) {
     const parts = [{ titre: '', l: [] }];
     e.cases.forEach(c => { if (Array.isArray(c)) parts[parts.length - 1].l.push(c); else parts.push({ titre: c, l: [] }); });
     const blocs = parts.map(g => {
-      const l = g.l.filter(([id, , outil]) => o['c_' + id] !== 'non' && (!outil || o['r_' + id] || (ideesOutil(id) || { retenues: [] }).retenues.length));
+      const l = g.l.filter(([id, , outil]) => o['c_' + id] !== 'non' && (!outil || aUneReponse(o, id) || (ideesOutil(id) || { retenues: [] }).retenues.length));
       return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
-        ${CHACUN.has(id) ? (l => l.length || o['r_' + id] ? `<div class="i-rep">${l.map(r => `<p><b>${ech(r.nom)} :</b></p>${paras(r.texte)}`).join('')}${o['r_' + id] ? paras(o['r_' + id]) : ''}</div>` : '<p class="i-vide">Pas encore de réponse.</p>')(reponsesChacun(o, id))
-        : o['r_' + id] ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
+        ${aUneReponse(o, id) ? `<div class="i-rep">${reponsesChacun(o, id).map(r => `<p><b>${ech(r.nom)} :</b></p>${paras(r.texte)}`).join('')}${String(o['r_' + id] || '').trim() ? `${reponsesChacun(o, id).length ? '<p><b>Réponse commune :</b></p>' : ''}${paras(o['r_' + id])}` : ''}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
     }).join('');
     const ici = x => creaDe(x.crea).includes(e.k), dem = D('demarches').filter(ici), qs = D('questions').filter(ici);
     const infos = D('bibliotheque').filter(ici), fich = D('fichiers').filter(f => !f.corbeille && ici(f));
@@ -1919,7 +1915,7 @@ function pageCreneaux() {
 const nombre = v => { const n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/[\s\u202f\u00a0€%]/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
 const eur = n => `${Math.round(n || 0).toLocaleString('fr-FR')} €`;
 const lignesOutil = (doc, type) => { const o = objet(doc); return Object.keys(o).filter(k => /^l_[^_]+$/.test(k) && o[k] && o[k].type === type)
-  .map(k => { const id = k.slice(2), x = { id, ordre: o[k].ordre || 0 }; Object.keys(o).forEach(c => { if (c.startsWith('f_' + id + '_')) x[c.slice(3 + id.length)] = o[c]; }); return x; })
+  .map(k => { const id = k.slice(2), x = { id, ligne: type, ordre: o[k].ordre || 0 }; Object.keys(o).forEach(c => { if (c.startsWith('f_' + id + '_')) x[c.slice(3 + id.length)] = o[c]; }); return x; })
   .sort((a, b) => a.ordre - b.ordre); };
 const reglageOutil = (doc, k, defaut) => { const v = objet(doc)['p_' + k]; return v === undefined || v === '' ? defaut : v; };
 const GENRE_CHIFFRES = { prevision: 'prevision', planfi: 'planfi', statuts: 'statuts' };
@@ -1967,9 +1963,38 @@ const nomMois = m => { const d = reglageOutil('prevision', 'debut', ''); if (!/^
 
 // Une ligne modifiable : des champs côte à côte, enregistrés en quittant chaque champ.
 const EXEMPLES = { depart: '1', hausse: '0', taux: '0', qte: '0' };
-const champLigne = (id, k, nom, v, type = 'nombre', extra = EXEMPLES[k] ? ` placeholder="${EXEMPLES[k]}"` : '') => type === 'texte'
-  ? `<label class="c-large">${nom}<input data-l="${id}" data-k="${k}" value="${ech(v || '')}" maxlength="120"${extra}></label>`
-  : `<label>${nom}<input data-l="${id}" data-k="${k}" inputmode="decimal" value="${ech(v === undefined ? '' : v)}"${extra}></label>`;
+// aide : une phrase sous le nom du champ, pour dire quoi y mettre.
+const champLigne = (id, k, nom, v, type = 'nombre', extra = EXEMPLES[k] ? ` placeholder="${EXEMPLES[k]}"` : '', aide = '') => {
+  const a = aide ? `<span class="c-aide">${ech(aide)}</span>` : '';
+  return type === 'texte'
+    ? `<label class="c-large">${nom}${a}<input data-l="${id}" data-k="${k}" value="${ech(v || '')}" maxlength="120"${extra}></label>`
+    : `<label>${nom}${a}<input data-l="${id}" data-k="${k}" inputmode="decimal" value="${ech(v === undefined ? '' : v)}"${extra}></label>`;
+};
+// Ce qu'il faut mettre dans chaque case du prévisionnel simple, par type de ligne.
+const AIDES_PREV = {
+  vente: {
+    nom: 'Ce que vous vendez. Par exemple : atelier en entreprise, séance de coaching.',
+    prix: 'Ce que le client paie pour une vente, sans la TVA.',
+    cout: 'Ce que vous dépensez seulement quand la vente a lieu : intervenant payé à la séance, matériel utilisé, déplacement. Rien de tel : laissez 0.',
+    qte: 'Combien de fois par mois vous comptez la vendre, une fois lancés.',
+    depart: 'Le mois des premières ventes : 1 = dès le premier mois d’activité, 3 = le troisième mois.',
+    hausse: 'De combien les ventes augmentent chaque année. 10 = +10 %. Vous ne savez pas : laissez 0.'
+  },
+  fixe: {
+    nom: 'Par exemple : assurance, comptable, banque, téléphone, logiciel, local.',
+    mois: 'Le coût d’un mois. Si c’est payé une fois par an, divisez par 12.'
+  },
+  remu: {
+    nom: 'Le prénom de l’associé.',
+    mois: 'Ce que sa paie coûte à l’entreprise chaque mois, cotisations comprises. Le comptable vous donne ce chiffre. Pas de paie au début : laissez 0.',
+    depart: 'Le mois où la paie commence : 1 = dès le premier mois.'
+  },
+  invest: {
+    nom: 'Par exemple : ordinateur, matériel, création du site, frais de création de l’entreprise.',
+    montant: 'Le prix payé, sans la TVA.',
+    duree: 'Pendant combien d’années il va servir. Vous ne savez pas : laissez 3, le comptable corrigera.'
+  }
+};
 const carteLigne = (doc, x, champs, calcule = '') => `<li class="c-ligne">${champs}${calcule ? `<p class="c-calcul">${calcule}</p>` : ''}<button type="button" class="lien petit danger" data-supprime-l="${x.id}" data-doc="${doc}">Supprimer cette ligne</button></li>`;
 const blocLignes = (titre, aide, doc, type, lignes, carte, bouton) => `<section class="c-bloc">${titre ? `<h3>${titre}</h3>` : ''}${aide ? `<p class="petit">${aide}</p>` : ''}
   <ul class="c-lignes">${lignes.map(carte).join('')}</ul><button type="button" class="bouton-clair" data-ajoute-l="${type}" data-doc="${doc}">${bouton}</button></section>`;
@@ -2003,27 +2028,35 @@ function pagePrevision() {
   const c = calculPrevision(), a1 = c.ans[0], d = 'prevision', unite = c.ventes.length === 1 && nombre(c.ventes[0].prix) > 0 ? c.ventes[0] : null;
   const rouge = n => n < 0 ? ' class="negatif"' : '';
   const delai = String(reglageOutil(d, 'delai', '30'));
+  const champ = (x, k, nom, v, type) => champLigne(x.id, k, nom, v, type, undefined, (AIDES_PREV[x.ligne] || {})[k]);
   p.innerHTML = `<p><a class="lien" href="#brouillons">Retour aux outils</a></p>
     <div class="titre"><h2>Prévisionnel simple</h2></div>
-    <p class="aide">Remplissez les ventes et les dépenses : l’appli calcule le résultat sur 3 ans, la trésorerie mois par mois et le seuil de rentabilité. Tout est en euros hors taxes (HT). Ce sont des estimations, à revoir avec le comptable.</p>
+    <p class="aide">Remplissez les ventes et les dépenses : l’appli calcule le résultat sur 3 ans, la trésorerie mois par mois et le seuil de rentabilité. Tout est en euros hors taxes (HT), c’est-à-dire sans la TVA. Ce sont des estimations, à revoir avec le comptable.</p>
+    <details class="c-mode"${c.vide ? ' open' : ''}><summary>Comment le remplir, en 5 étapes</summary><ol>
+      <li><b>Réglages :</b> le mois où l’activité commence, et quand les clients paient.</li>
+      <li><b>Les ventes :</b> une ligne par chose que vous vendez, avec son prix et combien vous en vendez par mois.</li>
+      <li><b>Les charges fixes :</b> ce que vous payez chaque mois, même sans client.</li>
+      <li><b>La rémunération :</b> ce que coûte la paie de chaque associé, s’il y en a une.</li>
+      <li><b>Les achats de départ :</b> ce qu’il faut acheter avant de commencer.</li></ol>
+      <p class="petit">Une case vous bloque ? Mettez un chiffre approximatif : vous pourrez le corriger plus tard, et les calculs suivent.</p></details>
     <div data-doc-page="${d}">
     ${c.vide ? '<p class="bilan">Commencez par ajouter une vente et vos dépenses : les calculs apparaissent ici.</p>' : `<div class="bilan c-bilan">
       <p><b>Année 1 :</b> ${eur(a1.ca)} de chiffre d’affaires, ${a1.resultat >= 0 ? `bénéfice de ${eur(a1.resultat)}` : `<span class="negatif">perte de ${eur(-a1.resultat)}</span>`} (avant impôts).</p>
       <p><b>Trésorerie :</b> ${c.bas.treso < 0 ? `<span class="negatif">il manque ${eur(-c.bas.treso)} en ${ech(nomMois(c.bas.m))}</span>. Il faut plus d’argent au départ : voir le plan de financement.` : `elle reste positive toute la première année (au plus bas : ${eur(c.bas.treso)} en ${ech(nomMois(c.bas.m))}).`}</p>
       <p><b>Seuil de rentabilité :</b> ${c.seuil === null ? 'il faut des ventes avec une marge pour le calculer.' : `vendre ${eur(c.seuil / 12)} par mois${unite ? `, soit environ ${Math.ceil(c.seuil / 12 / nombre(unite.prix))} « ${ech(unite.nom || 'ventes')} » par mois` : ''}. ${a1.ca >= c.seuil ? 'Il est atteint la première année.' : '<span class="negatif">Il n’est pas atteint la première année.</span>'}`}${c.rentableAu ? ` Premier mois avec un bénéfice : ${ech(nomMois(c.rentableAu))}.` : ''}</p></div>`}
     <section class="c-bloc"><h3>Réglages</h3><div class="c-grille">
-      <label>Premier mois d’activité<input type="month" data-p="debut" value="${ech(reglageOutil(d, 'debut', ''))}"></label>
-      <label>Les clients paient<select data-p="delai">${[['0', 'tout de suite'], ['30', 'à 30 jours'], ['60', 'à 60 jours']].map(([v, t]) => `<option value="${v}"${v === delai ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></section>
+      <label>Premier mois d’activité<span class="c-aide">Le mois où l’entreprise commence à vendre.</span><input type="month" data-p="debut" value="${ech(reglageOutil(d, 'debut', ''))}"></label>
+      <label>Les clients paient<span class="c-aide">Quand l’argent d’une vente arrive sur le compte.</span><select data-p="delai">${[['0', 'tout de suite'], ['30', 'à 30 jours'], ['60', 'à 60 jours']].map(([v, t]) => `<option value="${v}"${v === delai ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></section>
     ${blocLignes('Les ventes', 'Une ligne par offre. Le coût direct, c’est ce que coûte chaque vente (par exemple le paiement du coach pour une séance).', d, 'vente', c.ventes,
-      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Offre', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'prix', 'Prix de vente HT (€)', x.prix) + champLigne(x.id, 'cout', 'Coût direct par vente (€)', x.cout)
-        + champLigne(x.id, 'qte', 'Ventes par mois', x.qte) + champLigne(x.id, 'depart', 'À partir du mois n°', x.depart) + champLigne(x.id, 'hausse', 'Hausse par an, années 2 et 3 (%)', x.hausse) + '</div>',
+      x => carteLigne(d, x, champ(x, 'nom', 'Offre', x.nom, 'texte') + '<div class="c-grille">' + champ(x, 'prix', 'Prix de vente HT (€)', x.prix) + champ(x, 'cout', 'Coût direct par vente (€)', x.cout)
+        + champ(x, 'qte', 'Ventes par mois', x.qte) + champ(x, 'depart', 'À partir du mois n°', x.depart) + champ(x, 'hausse', 'Hausse par an, années 2 et 3 (%)', x.hausse) + '</div>',
         nombre(x.prix) ? `${eur(nombre(x.prix) * nombre(x.qte))} par mois, marge ${eur((nombre(x.prix) - nombre(x.cout)) * nombre(x.qte))}` : ''), 'Ajouter une vente')}
     ${blocLignes('Les charges fixes', 'Ce qu’on paie chaque mois, même sans vente : assurance, comptable, site, téléphone, déplacements…', d, 'fixe', lignesOutil(d, 'fixe'),
-      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Dépense', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'mois', 'Montant par mois (€)', x.mois) + '</div>'), 'Ajouter une charge fixe')}
+      x => carteLigne(d, x, champ(x, 'nom', 'Dépense', x.nom, 'texte') + '<div class="c-grille">' + champ(x, 'mois', 'Montant par mois (€)', x.mois) + '</div>'), 'Ajouter une charge fixe')}
     ${blocLignes('La rémunération des associés', 'Le coût total par mois, cotisations comprises : à demander au comptable, il dépend du statut.', d, 'remu', lignesOutil(d, 'remu'),
-      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Pour qui', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'mois', 'Coût par mois (€)', x.mois) + champLigne(x.id, 'depart', 'À partir du mois n°', x.depart) + '</div>'), 'Ajouter une rémunération')}
+      x => carteLigne(d, x, champ(x, 'nom', 'Pour qui', x.nom, 'texte') + '<div class="c-grille">' + champ(x, 'mois', 'Coût par mois (€)', x.mois) + champ(x, 'depart', 'À partir du mois n°', x.depart) + '</div>'), 'Ajouter une rémunération')}
     ${blocLignes('Les achats de départ', 'Matériel, site, frais de création… Ils sont payés au départ et comptés sur plusieurs années dans le résultat (amortissement).', d, 'invest', lignesOutil(d, 'invest'),
-      x => carteLigne(d, x, champLigne(x.id, 'nom', 'Achat', x.nom, 'texte') + '<div class="c-grille">' + champLigne(x.id, 'montant', 'Montant (€)', x.montant) + champLigne(x.id, 'duree', 'Compté sur combien d’années', x.duree === undefined ? 3 : x.duree) + '</div>'), 'Ajouter un achat')}
+      x => carteLigne(d, x, champ(x, 'nom', 'Achat', x.nom, 'texte') + '<div class="c-grille">' + champ(x, 'montant', 'Montant (€)', x.montant) + champ(x, 'duree', 'Compté sur combien d’années', x.duree === undefined ? 3 : x.duree) + '</div>'), 'Ajouter un achat')}
     ${c.vide ? '' : `<section class="c-bloc"><h3>Sur 3 ans</h3><div class="c-table"><table><thead><tr><th></th><th>Année 1</th><th>Année 2</th><th>Année 3</th></tr></thead><tbody>
       ${[['Chiffre d’affaires', 'ca'], ['Coûts directs', 'direct', -1], ['Charges fixes', 'fixe', -1], ['Rémunérations', 'remu', -1], ['Amortissements', 'amort', -1], ['Intérêts des prêts', 'int', -1]]
         .filter(([, k, s]) => !s || c.ans.some(a => Math.round(a[k]))).map(([n, k, s]) => `<tr><th>${n}</th>${c.ans.map(a => `<td>${s && Math.round(a[k]) ? '−' : ''}${eur(a[k])}</td>`).join('')}</tr>`).join('')}

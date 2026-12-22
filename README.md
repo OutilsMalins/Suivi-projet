@@ -63,6 +63,8 @@ Tant que les nouvelles règles ne sont pas publiées dans la console, les onglet
 
 ## Les étapes de la création (`#creation`)
 
+Sous chaque point : « Réponses de chacun » (`p_<point>_<adresse>`, avec sa date `pt_…` ; repliées sauf pour les points personnels ou si quelqu'un a répondu), puis « Notre réponse commune » (`r_<point>`), à écrire ensemble en réunion. Le PDF met les deux.
+
 C'est l'onglet « Étapes », juste après Accueil. Il remplace les onglets Démarches et Questions : chaque étape montre ses points, ses démarches et ses questions. En haut : « Ajouter une démarche », « Ajouter une question », « Toutes les démarches » et « Toutes les questions » (les listes complètes, `#demarches` et `#questions`). Ce qui n'est rangé dans aucune étape apparaît en bas, sous « Pas encore rangé dans une étape ».
 
 L'accueil montre les 7 étapes de la création d'entreprise, puis « Après : démarrer » (79 cases), d'après le guide de décembre 2026. Chaque étape commence par sa question (« La question : … »). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
