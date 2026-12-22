@@ -99,7 +99,7 @@ with sync_playwright() as p:
     g.fill('[data-rep=bm2]', 'Des ateliers'); g.wait_for_timeout(1800); ok('réponse enregistrée toute seule après 1,5 s', docs('reglages')['reglages/creation'].get('r_bm2') == 'Des ateliers')
     g.locator('[data-rep=bm2]').blur(); g.wait_for_timeout(80)
     g.evaluate("window.print = () => { window.imprime = document.body.classList.contains('imprime') && document.getElementById('impression').innerText }"); g.click('[data-pdf=marche]')
-    t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', 'Étape 2 – L’étude de marché', 'Outil : le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and 'Étape 3 – Le prévisionnel' not in t and 'Case 3 – Les canaux' not in t)
+    t = g.evaluate('window.imprime') or ''; ok('PDF de l’étape : réponses, question ouverte, démarche', all(x in t for x in ('Notre projet de création', 'Étape 2 – L’étude de marché', 'Outil : le BMC', 'Les familles du quartier.', 'Des ateliers', 'Pas encore de réponse commune.', 'Questions encore ouvertes', 'Qui fait les crêpes ?')) and 'Étape 3 – Le prévisionnel' not in t and 'Case 3 – Les canaux' not in t)
     g.click('#pdfTout'); t = g.evaluate('window.imprime') or ''; ok('PDF complet : les 7 étapes et « Après »', all(e in t for e in ('Étape 1 – Notre idée et nous', 'Étape 7 – Les formalités', 'Après : démarrer l’entreprise')))
     # Ranger d'après un fichier : seule l'étape change
     rg = pathlib.Path(sys.argv[1]).parent / 'rangement-essai.json'
@@ -411,7 +411,7 @@ with sync_playwright() as p:
     cr = docs('reglages')['reglages/creation']; ok('deux réponses côte à côte, aucune effacée', cr.get('p_av3_alix_test_fr') == 'Bilan d’Alix' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile')
     g.evaluate("document.activeElement.blur()"); g.evaluate("BASE.modifie('reglages', 'creation', {r_av3: 'Ancien bilan commun', w_av3: 'Alix'})"); g.wait_for_timeout(120)
     ok('réponse commune : gardée et modifiable à côté des réponses de chacun', g.input_value('#etape-avant [data-rep=av3]') == 'Ancien bilan commun' and 'Bilan de Basile' in g.inner_text('#etape-avant [data-perso=av3]'))
-    g.click('[data-pdf=avant]'); t2 = g.evaluate('window.imprime') or ''; ok('PDF : chaque réponse avec son prénom', 'Basile :' in t2 and 'Bilan de Basile' in t2 and 'Alix :' in t2 and 'Ancien bilan commun' in t2 and 'Réponse commune :' in t2 and 'Idée vue par Basile' in t2)
+    g.click('[data-pdf=avant]'); t2 = g.evaluate('window.imprime') or ''; ok('PDF : seulement la réponse commune, pas les réponses de chacun', 'Ancien bilan commun' in t2 and 'Bilan de Basile' not in t2 and 'Idée vue par Basile' not in t2 and 'Pas encore de réponse commune' in t2)
     g.evaluate("BASE.fusionne('reglages', 'creation', {c_av1: 'fait'})"); g.wait_for_timeout(80); cr = docs('reglages')['reglages/creation']
     ok('enregistrer une case ne remplace jamais tout le document', cr.get('c_av1') == 'fait' and cr.get('p_av3_basile_test_fr') == 'Bilan de Basile' and cr.get('r_av3') == 'Ancien bilan commun')
     g.evaluate("BASE.modifie('reglages', 'creation', {c_av1: '', r_av3: ''})"); g.wait_for_timeout(80); aller('accueil')

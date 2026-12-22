@@ -1569,9 +1569,11 @@ function imprimerCreation(etapes) {
     const parts = [{ titre: '', l: [] }];
     e.cases.forEach(c => { if (Array.isArray(c)) parts[parts.length - 1].l.push(c); else parts.push({ titre: c, l: [] }); });
     const blocs = parts.map(g => {
-      const l = g.l.filter(([id, , outil]) => o['c_' + id] !== 'non' && (!outil || aUneReponse(o, id) || (ideesOutil(id) || { retenues: [] }).retenues.length));
+      // Le PDF ne montre que la réponse commune : celle sur laquelle toute l'équipe est d'accord. Les réponses de chacun restent dans l'appli.
+      const commune = id => String(o['r_' + id] || '').trim();
+      const l = g.l.filter(([id, , outil]) => o['c_' + id] !== 'non' && (!outil || commune(id)));
       return l.length ? (g.titre ? `<h3 class="i-sous">${ech(g.titre)}</h3>` : '') + l.map(([id, texte]) => `<div class="i-case"><p class="i-q">${ech(texte)} <span class="i-etat">${o['c_' + id] === 'fait' ? 'Fait' : 'À faire'}</span></p>
-        ${aUneReponse(o, id) ? `<div class="i-rep">${reponsesChacun(o, id).map(r => `<p><b>${ech(r.nom)} :</b></p>${paras(r.texte)}`).join('')}${String(o['r_' + id] || '').trim() ? `${reponsesChacun(o, id).length ? '<p><b>Réponse commune :</b></p>' : ''}${paras(o['r_' + id])}` : ''}</div>` : (r => r && r.retenues.length ? `<div class="i-rep"><p>D’après ${ech(r.nom)} :</p><ul>${r.retenues.map(x => `<li>${ech(x.nom)}</li>`).join('')}</ul></div>` : '<p class="i-vide">Pas encore de réponse.</p>')(ideesOutil(id))}</div>`).join('') : '';
+        ${commune(id) ? `<div class="i-rep">${paras(o['r_' + id])}</div>` : '<p class="i-vide">Pas encore de réponse commune.</p>'}</div>`).join('') : '';
     }).join('');
     const ici = x => creaDe(x.crea).includes(e.k), dem = D('demarches').filter(ici), qs = D('questions').filter(ici);
     const infos = D('bibliotheque').filter(ici), fich = D('fichiers').filter(f => !f.corbeille && ici(f));

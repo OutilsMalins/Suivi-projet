@@ -63,7 +63,7 @@ Tant que les nouvelles règles ne sont pas publiées dans la console, les onglet
 
 ## Les étapes de la création (`#creation`)
 
-Sous chaque point : « Réponses de chacun » (`p_<point>_<adresse>`, avec sa date `pt_…` ; repliées sauf pour les points personnels ou si quelqu'un a répondu), puis « Notre réponse commune » (`r_<point>`), à écrire ensemble en réunion. Le PDF met les deux.
+Sous chaque point : « Réponses de chacun » (`p_<point>_<adresse>`, avec sa date `pt_…` ; repliées sauf pour les points personnels ou si quelqu'un a répondu), puis « Notre réponse commune » (`r_<point>`), à écrire ensemble en réunion. Le PDF ne montre que la réponse commune : ce sur quoi toute l'équipe est d'accord (pour la banque, la CCI…).
 
 C'est l'onglet « Étapes », juste après Accueil. Il remplace les onglets Démarches et Questions : chaque étape montre ses points, ses démarches et ses questions. En haut : « Ajouter une démarche », « Ajouter une question », « Toutes les démarches » et « Toutes les questions » (les listes complètes, `#demarches` et `#questions`). Ce qui n'est rangé dans aucune étape apparaît en bas, sous « Pas encore rangé dans une étape ».
 
