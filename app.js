@@ -137,7 +137,7 @@ const enregistreSansBruit = promesse => { promesse.catch(() => {}); };
 
 /* ---------- État ---------- */
 const etat = { qui: null, moi: null, onglet: 'accueil', donnees: {}, charge: {}, filtres: {}, arrets: [], envoi: null, depuis: 0, copie: {}, refus: {},
-  ecoutesMsg: null, messages: {}, msgCharge: {}, msgRefus: false, lusIci: {}, conv: null };
+  ecoutesMsg: null, messages: {}, msgCharge: {}, msgRefus: false, lusIci: {}, conv: null, serveur: {}, msgServeur: {} };
 // Onglets ajoutés après coup : tant que les règles Firebase ne sont pas publiées, ils affichent un message au lieu de tout bloquer.
 const NOUVEAUX = ['clients'];
 COLLS.forEach(c => { etat.donnees[c] = []; });
@@ -247,7 +247,7 @@ async function entrer() {
 }
 function arreter() {
   etat.arrets.forEach(f => f()); etat.arrets = [];
-  Object.values(etat.ecoutesMsg || {}).forEach(f => f()); etat.ecoutesMsg = null;
+  Object.values(etat.ecoutesMsg || {}).forEach(f => f()); etat.ecoutesMsg = null; clearTimeout(etat.attente);
   COLLS.forEach(c => { etat.donnees[c] = []; }); etat.charge = {};
   if (fiche.open) fiche.close();
 }
@@ -260,13 +260,13 @@ function demarrer() {
   etat.depuisLocal = Number(retenir(vu)) || 0; retenir(vu, String(Date.now()));
   etat.depuis = etat.depuisLocal || Date.now() - 7 * 864e5;
   etat.ouvertLe = Date.now(); etat.nouveautesFaites = false; etat.signales = new Set();
-  etat.copie = {}; etat.refus = {};
+  etat.copie = {}; etat.refus = {}; etat.serveur = {}; etat.msgServeur = {}; etat.parti = 0;
   etat.ecoutesMsg = {}; etat.messages = {}; etat.msgCharge = {}; etat.msgRefus = false; etat.lusIci = {}; etat.conv = null;
   cadre();
   ecouterMessages();
-  etat.arrets = COLLS.map(c => B.ecoute(c, liste => {
+  etat.arrets = COLLS.map(c => B.ecoute(c, (liste, meta) => {
     etat.donnees[c] = liste.sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
-    etat.charge[c] = true;
+    etat.charge[c] = true; etat.serveur[c] = !(meta && meta.cache);
     if (c === 'membres') {
       const m = liste.find(x => x.id === etat.qui.mail);
       if (m) etat.moi = m;
@@ -278,9 +278,10 @@ function demarrer() {
     nouveautes(); signalerPourMoi(c);
     copieAuto();
   }, e => {
-    if (e.code === 'permission-denied' && NOUVEAUX.includes(c)) { etat.refus[c] = true; etat.charge[c] = true; actualiser(c); nouveautes(); copieAuto(); }
+    if (e.code === 'permission-denied' && NOUVEAUX.includes(c)) { etat.refus[c] = true; etat.charge[c] = etat.serveur[c] = true; actualiser(c); nouveautes(); copieAuto(); }
     else if (e.code === 'permission-denied') { arreter(); entrer(); } else dire(messageErreur(e));
   }));
+  attendreServeur();
 }
 
 /* ---------- Cadre et navigation ---------- */
@@ -820,25 +821,38 @@ function blocChangements() {
 /* ---------- Les nouveautés, à l'ouverture de l'appli ---------- */
 // La dernière visite de chacun est gardée dans reglages/vus (un champ par personne), pour valoir sur tous ses appareils.
 const cleVu = () => 'v_' + etat.qui.mail.replace(/[^a-z0-9]/g, '_');
+// Avec la mémoire de l'appareil, les premières données peuvent être anciennes : on attend celles du serveur
+// (8 secondes au plus ; sans réseau, on montre ce qu'on a).
+function attendreServeur() {
+  clearTimeout(etat.attente);
+  etat.attenteFinie = !navigator.onLine;
+  etat.attente = setTimeout(() => { etat.attenteFinie = true; nouveautes(); }, 8000);
+  nouveautes();
+}
+const toutDuServeur = () => COLLS.every(c => etat.serveur[c]) && (etat.msgRefus || conversations().every(c => etat.msgServeur[c]));
 function nouveautes() {
-  if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c]) || !messagesCharges()) return;
-  etat.nouveautesFaites = true;
+  if (etat.nouveautesFaites || !COLLS.every(c => etat.charge[c]) || !messagesCharges() || !(etat.attenteFinie || toutDuServeur())) return;
+  etat.nouveautesFaites = true; clearTimeout(etat.attente);
   // Pas de visite connue (première ouverture, ou avant que la date soit gardée) : les 7 derniers jours.
   const vus = objet('vus'), avant = Math.max(etat.depuisLocal || 0, Number(vus[cleVu()]) || 0) || Date.now() - 7 * 864e5;
   if (avant) etat.depuis = avant;
-  enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: Date.now() }));
+  etat.vuLe = Date.now();
+  enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: etat.vuLe }));
   const l = changements(avant);
   l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
-  const convs = conversations().filter(c => nonLus(c));
-  if ((!l.length && !convs.length) || fiche.open) return;
+  const convs = conversations().filter(c => nonLus(c)), rien = !l.length && !convs.length;
+  const depuis = Math.abs(avant - (Date.now() - 7 * 864e5)) < 6e4 ? 'une semaine' : `votre dernière visite, le ${ech(quand(avant))}`;
+  // Une fiche est déjà ouverte (par exemple en revenant dans l'appli) : on ne la ferme pas, un message suffit.
+  if (fiche.open) { if (!rien) dire('Du nouveau depuis votre dernière visite : voir « Ce qui a changé » sur l’accueil.'); return; }
   const pourMoi = l.filter(c => c.pourMoi), autres = l.filter(c => !c.pourMoi), max = 10;
   const liste = x => `<ul class="lignes">${x.slice(0, max).map(c => ligneChangement(c, false, true)).join('')}</ul>${x.length > max ? `<p class="petit">Et ${pluriel(x.length - max, 'autre changement', 'autres changements')} : voir l’accueil.</p>` : ''}`;
   fiche.innerHTML = `<form method="dialog" id="fNouveautes"><div class="fiche-tete"><h2>Les nouveautés</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps"><p class="petit">Ce que les autres ont fait depuis ${Math.abs(avant - (Date.now() - 7 * 864e5)) < 6e4 ? 'une semaine' : `votre dernière visite, le ${ech(quand(avant))}`}.</p>
+    <div class="fiche-corps">${rien ? `<p class="rien-de-neuf">Rien de nouveau : personne n’a rien fait depuis ${depuis}.</p>` : `<p class="petit">Ce que les autres ont fait depuis ${depuis}.</p>`}
     ${convs.length ? `<section class="nouveautes-moi"><h3>Messages</h3><ul class="lignes">${convs.map(ligneConv).join('')}</ul></section>` : ''}
     ${pourMoi.length ? `<section class="nouveautes-moi"><h3>Pour vous</h3>${liste(pourMoi)}</section>` : ''}
     ${autres.length ? `<section><h3>${pourMoi.length ? 'Le reste' : 'Dans l’équipe'}</h3>${liste(autres)}</section>` : ''}</div>
-    <div class="fiche-pied"><span></span><button class="plein">J’ai vu</button></div></form>`;
+    <div class="fiche-pied"><span></span><button class="plein">${rien ? 'D’accord' : 'J’ai vu'}</button></div></form>`;
+  fiche.querySelector('form').classList.toggle('rien', rien);
   $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
   fiche.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { fiche.close(); allerVers(b); }; });
   fiche.querySelectorAll('[data-conv]').forEach(b => { b.onclick = () => { fiche.close(); ouvrirConv(b.dataset.conv); }; });
@@ -880,12 +894,12 @@ function ecouterMessages() {
   if (!etat.ecoutesMsg) return;
   conversations().forEach(conv => {
     if (etat.ecoutesMsg[conv]) return;
-    etat.ecoutesMsg[conv] = B.ecoute(cheminConv(conv), l => {
+    etat.ecoutesMsg[conv] = B.ecoute(cheminConv(conv), (l, meta) => {
       etat.messages[conv] = l.sort((a, b) => (a.le || 0) - (b.le || 0));
-      etat.msgCharge[conv] = true;
+      etat.msgCharge[conv] = true; etat.msgServeur[conv] = !(meta && meta.cache);
       arriveMessages(conv);
     }, e => {
-      etat.msgCharge[conv] = true;
+      etat.msgCharge[conv] = etat.msgServeur[conv] = true;
       if (e.code === 'permission-denied') etat.msgRefus = true; else dire(messageErreur(e));
       arriveMessages(conv);
     });
@@ -989,6 +1003,18 @@ function fil() {
   }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && etat.onglet === 'messages' && etat.conv) fil(); });
+// Revenir dans l'appli après plus de 5 minutes (téléphone : l'appli restée ouverte en arrière-plan) compte comme une nouvelle ouverture.
+// La dernière visite reste le moment où la fenêtre des nouveautés s'est affichée : ce qui a changé depuis est montré, même pendant qu'on était dans l'appli.
+const RETOUR = 5 * 60000;
+document.addEventListener('visibilitychange', () => {
+  if (!etat.ecoutesMsg || !etat.qui) return;
+  if (document.hidden) { if (etat.nouveautesFaites) etat.parti = Date.now(); }
+  else if (etat.parti && Date.now() - etat.parti > RETOUR) {
+    etat.depuisLocal = etat.vuLe || etat.depuisLocal; etat.parti = 0; etat.nouveautesFaites = false; etat.ouvertLe = Date.now();
+    // Laisser au téléphone le temps de se reconnecter avant de comparer.
+    setTimeout(() => { if (etat.ecoutesMsg && !etat.nouveautesFaites) attendreServeur(); }, 2500);
+  }
+});
 
 function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }; location.hash = 'demarches'; }
 

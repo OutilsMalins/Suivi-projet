@@ -68,9 +68,15 @@
       catch (e) { if (e.code === 'permission-denied') return null; throw e; }
     },
 
+    // f(liste, { cache }) : cache = vrai si les données viennent de l'appareil et pas encore du serveur.
+    // On est prévenu quand les données changent, et aussi quand elles passent de « appareil » à « serveur » (ou l'inverse).
     ecoute(coll, f, erreur) {
-      return db.collection(coll).onSnapshot(
-        s => f(s.docs.map(d => Object.assign({}, d.data(), { id: d.id }))), erreur);
+      let cache = null;
+      return db.collection(coll).onSnapshot({ includeMetadataChanges: true }, s => {
+        const c = s.metadata.fromCache;
+        if (cache === null || c !== cache || s.docChanges().length) f(s.docs.map(d => Object.assign({}, d.data(), { id: d.id })), { cache: c });
+        cache = c;
+      }, erreur);
     },
     nouvelId: coll => db.collection(coll).doc().id,
     ecris: (coll, id, donnees) => db.collection(coll).doc(id).set(donnees),

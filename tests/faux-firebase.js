@@ -41,7 +41,8 @@
     if (!ok) throw erreur('permission-denied');
   }
   const liste = c => Object.entries(lis().docs).filter(([k]) => k.startsWith(c + '/') && k.split('/').length === c.split('/').length + 1).map(([k, t]) => ({ id: k.split('/').pop(), data: () => decode(t) }));
-  const previens = () => ecoutes.slice().forEach(e => { try { droit('list', e.c + '/x'); e.f({ docs: liste(e.c) }); } catch (x) { ecoutes = ecoutes.filter(y => y !== e); e.err(x); } });
+  const cliche = c => ({ docs: liste(c), metadata: { fromCache: false }, docChanges: () => [1] });
+  const previens = () => ecoutes.slice().forEach(e => { try { droit('list', e.c + '/x'); e.f(cliche(e.c)); } catch (x) { ecoutes = ecoutes.filter(y => y !== e); e.err(x); } });
   const ecrit = (k, t) => { const e = lis(); if (t === null) delete e.docs[k]; else { if (t.length * 0.75 > 1048576) throw erreur('invalid-argument'); e.docs[k] = t; } garde(e); };
   const doc = k => ({ id: k.split('/').pop(), chemin: k, collection: c => coll(k + '/' + c),
     async get() { await pause(); droit('get', k); const t = lis().docs[k]; return { exists: t !== undefined, data: () => decode(t) }; },
@@ -49,7 +50,10 @@
     async update(d) { await pause(); const t = lis().docs[k]; droit('update', k, d, t && decode(t)); if (t === undefined) throw erreur('not-found'); ecrit(k, code(Object.assign(decode(t), d))); previens(); },
     async delete() { await pause(); const t = lis().docs[k]; droit('delete', k, null, t && decode(t)); ecrit(k, null); previens(); } });
   const coll = c => ({ doc: id => doc(c + '/' + (id || 'a' + Math.random().toString(36).slice(2))),
-    onSnapshot(f, err) { const e = { c, f, err }; ecoutes.push(e); setTimeout(() => { try { droit('list', c + '/x'); f({ docs: liste(c) }); } catch (x) { err(x); } }, 0); return () => { ecoutes = ecoutes.filter(x => x !== e); }; } });
+    onSnapshot(a, b, d) { const [f, err] = typeof a === 'function' ? [a, b] : [b, d]; const e = { c, f, err }; ecoutes.push(e);
+      // localStorage.fauxLent : d'abord les données de l'appareil (fromCache), celles du serveur 1,5 seconde après.
+      if (localStorage.fauxLent) { setTimeout(() => f(Object.assign(cliche(c), { metadata: { fromCache: true } })), 0); setTimeout(() => { if (ecoutes.includes(e)) f(cliche(c)); }, 1500); return () => { ecoutes = ecoutes.filter(x => x !== e); }; }
+      setTimeout(() => { try { droit('list', c + '/x'); f(cliche(c)); } catch (x) { err(x); } }, 0); return () => { ecoutes = ecoutes.filter(x => x !== e); }; } });
   const db = { collection: coll, enablePersistence: async () => {}, batch() { const l = []; return { set: (d, v) => l.push(() => d.set(v)), update: (d, v) => l.push(() => d.update(v)), delete: d => l.push(() => d.delete()), commit: async () => { for (const f of l) await f(); } }; } };
   window.firebase = { initializeApp() {}, auth: () => auth, firestore: Object.assign(() => db, { Blob: Octets }) };
   // FAUX.refuse : collections refusées, pour imiter des règles pas encore publiées.
