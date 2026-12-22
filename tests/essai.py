@@ -50,13 +50,19 @@ with sync_playwright() as p:
     # Les étapes de la création : 79 cases, cocher, « Pas pour nous », retour à l'accueil
     ok('accueil : les 7 étapes de la création et « Après »', '0 sur 79' in t and g.locator('.piste a.couloir').count() == 8)
     ok('accueil : les étapes sont repliées au départ', not g.evaluate("document.querySelector('#piste').open")); g.click('#piste summary')
-    g.click('a.couloir[data-etape=marche]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Accueil allumé', g.evaluate("document.querySelector('#etape-marche').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Accueil')
+    g.click('a.couloir[data-etape=marche]'); att('Les étapes de la création'); ok('étape ouverte depuis l’accueil, onglet Étapes allumé', g.evaluate("document.querySelector('#etape-marche').open && !document.querySelector('#etape-avant').open") and g.inner_text('nav a[aria-current]') == 'Étapes')
     ok('le BMC est un outil de l’étude de marché, avec ses 9 cases', g.locator('#etape-marche [data-rep^=bm]').count() == 9 and 'Outil : le BMC' in g.inner_text('#etape-marche') and not g.query_selector('#etape-bmc'))
     g.click('[data-case=em1]'); att('Coché par Alix'); att('1 sur 12', '#etape-marche summary')
     g.click('[data-case=bm1]'); g.wait_for_timeout(80); ok('une case du BMC se coche mais ne compte pas', '1 sur 12' in g.inner_text('#etape-marche summary') and docs('reglages')['reglages/creation']['c_bm1'] == 'fait')
     g.click('#etape-formalites summary'); g.click('[data-non=fo7]'); att('Mis de côté par Alix'); att('0 sur 10', '#etape-formalites summary')
     cr = docs('reglages')['reglages/creation']; ok('coche et « Pas pour nous » enregistrées', cr['c_em1'] == 'fait' and cr['q_em1'] == 'Alix' and cr['c_fo7'] == 'non' and cr['t_em1'] > 0)
     ok('les étapes restent ouvertes après une coche', g.evaluate("document.querySelector('#etape-marche').open && document.querySelector('#etape-formalites').open"))
+    navs = g.locator('nav a').all_inner_texts(); ok('menu : onglet Étapes en 2e, plus d’onglets Démarches ni Questions', navs[1] == 'Étapes' and 'Démarches' not in navs and 'Questions' not in navs)
+    ok('Étapes : boutons pour ajouter une démarche, une question, et voir toutes les listes', all(g.query_selector(x) for x in ('.raccourcis [data-ajoute=demarches][data-k=""]', '.raccourcis [data-ajoute=questions][data-k=""]', '#page a[href="#demarches"]', '#page a[href="#questions"]')))
+    g.click('#page a[href="#demarches"]'); att('Ajouter une démarche'); ok('toutes les démarches : liste complète, onglet Étapes allumé, retour aux étapes', g.inner_text('nav a[aria-current]') == 'Étapes' and g.locator('#lignes .ligne').count() == 36 and g.query_selector('a[href="#creation"]'))
+    g.click('a[href="#creation"]'); att('Les étapes de la création'); g.click('.raccourcis [data-ajoute=demarches]'); g.wait_for_selector('#fFiche'); g.fill('#fFiche [name=nom]', 'Démarche sans étape'); g.click('#fFiche .fiche-pied .plein'); att('Pas encore rangé dans une étape')
+    g.click('#etape-sans summary'); ok('une démarche sans étape reste visible dans l’onglet Étapes', 'Démarche sans étape' in g.inner_text('#etape-sans'))
+    dse = next(k for k, v in docs('demarches').items() if v['nom'] == 'Démarche sans étape'); g.evaluate("k=>BASE.supprime('demarches', k.split('/')[1])", dse); g.wait_for_timeout(100)
     aller('accueil'); att('1 sur 78'); ok('accueil : 1 sur 78, étude de marché 1 sur 12', '1 sur 12' in g.inner_text('a.couloir[data-etape=marche]'))
     aller('creation'); att('Les étapes de la création'); g.click('#etape-marche summary') if not g.evaluate("document.querySelector('#etape-marche').open") else None
     g.click('[data-case=em1]'); g.click('[data-case=bm1]'); g.click('#etape-formalites summary') if not g.evaluate("document.querySelector('#etape-formalites').open") else None

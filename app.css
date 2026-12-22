@@ -462,3 +462,6 @@ nav .nombre { display: inline-block; min-width: 20px; margin-left: 4px; padding:
 .ecrire textarea { flex: 1; min-height: 48px; max-height: 40vh; resize: vertical; border: 1px solid var(--trait); border-radius: 10px; padding: 10px 12px; background: var(--feuille); }
 .ecrire .plein { flex: none; }
 .actions-ligne { margin-top: 4px; }
+a.bouton-clair { display: inline-flex; align-items: center; text-decoration: none; }
+.raccourcis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; max-width: 640px; margin: 14px 0 4px; }
+.raccourcis > * { justify-content: center; text-align: center; margin: 0; }

@@ -61,6 +61,8 @@ Tant que les nouvelles règles ne sont pas publiées dans la console, les onglet
 
 ## Les étapes de la création (`#creation`)
 
+C'est l'onglet « Étapes », juste après Accueil. Il remplace les onglets Démarches et Questions : chaque étape montre ses points, ses démarches et ses questions. En haut : « Ajouter une démarche », « Ajouter une question », « Toutes les démarches » et « Toutes les questions » (les listes complètes, `#demarches` et `#questions`). Ce qui n'est rangé dans aucune étape apparaît en bas, sous « Pas encore rangé dans une étape ».
+
 L'accueil montre les 7 étapes de la création d'entreprise, puis « Après : démarrer » (79 cases), d'après le guide de décembre 2026. Chaque étape commence par sa question (« La question : … »). Chaque étape ouvre la page `#creation`, où l'on coche les cases. « Pas pour nous » retire une case du compte (par exemple les cases « Pour une société » en micro-entreprise). Ce qui est coché est rangé dans `reglages/creation` : `c_<id>` vaut `fait` ou `non`, `q_<id>` dit qui, `t_<id>` quand. La liste est dans `CREATION` (app.js) ; chaque case a un identifiant fixe, à ne jamais réutiliser.
 
 Le BMC n'est plus une étape : ses 9 cases (`bm1` à `bm9`) sont dans l'étude de marché, comme outil. Elles se cochent et se remplissent, mais ne comptent pas dans l'avancement (troisième élément `'outil'`). L'ancienne clé d'étape `bmc` est lue comme `marche` (`ALIAS_CREA`), dans les fiches, les fichiers, les outils et les réunions (`syn_bmc` s'affiche avec l'étude de marché). Les points retirés du guide sont dans `ANCIENS` : leur réponse reste affichée en bas de leur étape, et dans le PDF.

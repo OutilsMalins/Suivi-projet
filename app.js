@@ -68,8 +68,10 @@ const ONGLETS = {
       ['echanges', 'Historique des échanges', 'long']]
   }
 };
-const ORDRE = ['accueil', 'messages', 'reunions', 'demarches', 'rendezvous', 'clients', 'questions', 'bibliotheque', 'brouillons', 'fichiers'];
-const NOMS = { accueil: 'Accueil', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
+// Démarches et Questions n'ont plus d'onglet : elles sont rangées dans l'onglet Étapes (« creation »), qui mène aussi à leurs listes complètes.
+const ORDRE = ['accueil', 'creation', 'messages', 'reunions', 'rendezvous', 'clients', 'bibliotheque', 'brouillons', 'fichiers'];
+const DANS_ETAPES = ['demarches', 'questions'];
+const NOMS = { accueil: 'Accueil', creation: 'Étapes', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
 
@@ -252,7 +254,7 @@ function arreter() {
 function demarrer() {
   arreter();
   const voulu = location.hash.slice(1);
-  etat.onglet = ORDRE.includes(voulu) || horsOnglet(voulu) || voulu === 'creation' ? voulu : 'accueil';
+  etat.onglet = ORDRE.includes(voulu) || DANS_ETAPES.includes(voulu) || horsOnglet(voulu) ? voulu : 'accueil';
   // « Nouveau » = changé depuis la dernière ouverture de l'appli sur cet appareil.
   const vu = 'vu_' + etat.qui.mail;
   etat.depuisLocal = Number(retenir(vu)) || 0; retenir(vu, String(Date.now()));
@@ -299,13 +301,13 @@ addEventListener('online', reseau); addEventListener('offline', reseau);
 addEventListener('hashchange', () => {
   if (!$('#page')) return;
   const o = location.hash.slice(1);
-  if (o === etat.onglet || !(ORDRE.includes(o) || horsOnglet(o) || o === 'creation')) return;
+  if (o === etat.onglet || !(ORDRE.includes(o) || DANS_ETAPES.includes(o) || horsOnglet(o))) return;
   etat.onglet = o; page(); scrollTo(0, 0);
 });
 function page() {
   const o = etat.onglet;
   document.querySelectorAll('nav a').forEach(a => {
-    const ici = a.dataset.o === (o === 'creation' ? 'accueil' : horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
+    const ici = a.dataset.o === (DANS_ETAPES.includes(o) ? 'creation' : horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
     if (ici) { a.setAttribute('aria-current', 'page'); const n = a.parentNode; n.scrollLeft = a.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
     else a.removeAttribute('aria-current');
   });
@@ -620,9 +622,11 @@ function pageCreation() {
       ${r.autres.length ? `<p class="depuis-titre">En discussion</p><ul>${r.autres.map(x => `<li>${ech(x.nom)} <span class="petit">(${bilanVoix(x) || 'pas encore d’avis'})</span></li>`).join('')}</ul>` : ''}
       ${r.retenues.length ? `<button class="lien petit" data-reprendre="${id}">Mettre les idées retenues dans notre réponse</button>` : ''}</div>`;
   };
-  p.innerHTML = `<p><a class="lien" href="#accueil">Retour à l’accueil</a></p>
-    <div class="titre"><h2>Les étapes de la création</h2></div>
-    <p class="actions"><button class="bouton-clair" id="pdfTout">Exporter tout en PDF</button></p>
+  const sansDem = D('demarches').filter(x => !creaDe(x.crea).length), sansQ = D('questions').filter(x => !creaDe(x.crea).length);
+  p.innerHTML = `<div class="titre"><h2>Les étapes de la création</h2></div>
+    <div class="raccourcis"><button class="plein" data-ajoute="demarches" data-k="">Ajouter une démarche</button><button class="plein" data-ajoute="questions" data-k="">Ajouter une question</button>
+      <a class="bouton-clair" href="#demarches">Toutes les démarches</a><a class="bouton-clair" href="#questions">Toutes les questions</a></div>
+    <p><button class="lien" id="pdfTout">Exporter tout en PDF</button></p>
     <p class="aide">Écrivez votre réponse sous chaque point : elle s’enregistre toute seule. « Exporter en PDF » met tout en forme, étape par étape. Cochez une case quand c’est fait. Si une case ne vous concerne pas (par exemple « Pour une société » si vous partez en micro-entreprise), touchez « Pas pour nous » : elle ne compte plus. On avance dans l’ordre, mais on revient souvent en arrière pour ajuster : c’est normal.</p>
     ${CREATION.map(e => { const n = compteEtape(e), ouvert = vise ? vise === e.k : premiere ? e === encours : ouvertes.has(e.k);
       return `<details class="etape-crea" id="etape-${e.k}" data-k="${e.k}"${ouvert ? ' open' : ''}>
@@ -635,6 +639,10 @@ function pageCreation() {
         ${lies(e)}
         <p><button class="lien" data-pdf="${e.k}">Exporter cette étape en PDF</button></p>
       </details>`; }).join('')}
+    ${sansDem.length || sansQ.length ? `<details class="etape-crea" id="etape-sans" data-k="sans"${ouvertes.has('sans') ? ' open' : ''}><summary><span class="etape-nom">Pas encore rangé dans une étape</span><span class="etape-nb">${sansDem.length + sansQ.length}</span></summary>
+      <p class="aide">Ouvrez une ligne et cochez son étape : elle ira à sa place.</p>
+      ${sansDem.length ? `<h3 class="sous-titre">Démarches</h3><ul class="lignes" data-coll="demarches">${sansDem.map(d => ligneDemarche(d, true)).join('')}</ul>` : ''}
+      ${sansQ.length ? `<h3 class="sous-titre">Questions</h3><ul class="lignes" data-coll="questions">${sansQ.map(q => ligne('questions', q)).join('')}</ul>` : ''}</details>` : ''}
     <p class="petit source">D’après Bpifrance Création, les CCI, Entreprendre Service Public et les sites officiels (guide de décembre 2026). Les points marqués « (conseil) » sont des conseils, sans source officielle.</p>`;
   const met = (id, v) => enregistre(garde('creation', { ['c_' + id]: v, ['q_' + id]: v ? monNom() : '', ['t_' + id]: v ? Date.now() : 0 }, 'creation'));
   p.querySelectorAll('[data-case]').forEach(b => { b.onclick = () => met(b.dataset.case, o['c_' + b.dataset.case] === 'fait' ? '' : 'fait'); });
@@ -987,7 +995,7 @@ function allerQui(q) { etat.filtres.demarches = { qui: q, statut: 'Pas finies' }
 /* ---------- Listes ---------- */
 function pageListe(o) {
   const c = ONGLETS[o];
-  $('#page').innerHTML = `
+  $('#page').innerHTML = `${DANS_ETAPES.includes(o) ? '<p class="retour"><a class="lien" href="#creation">← Les étapes</a></p>' : ''}
     <div class="titre"><h2>${c.titre || c.nom}</h2><button class="plein" id="ajouter">${c.ajout}</button></div>
     <p class="aide">${c.aide}</p>
     ${o === 'brouillons' ? '<h3 class="sous-titre">Nos outils</h3><div id="cartesOutils"></div><h3 class="sous-titre">Idées d’outils</h3>' : ''}<div class="filtres" id="filtres"></div><div id="lignes"></div>`;
