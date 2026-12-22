@@ -50,11 +50,15 @@ Une réponse écrite dans les étapes de la création n'a pas de date à elle : 
 
 ## Barre d'onglets
 
-Dans la barre : Accueil, Étapes, Outils et Messages (avec le nombre de messages non lus). Le menu « Plus » (`BARRE` et `PLUS` dans app.js) contient Réunions, Rendez-vous, Clients, Infos et liens et Fichiers. Toutes les adresses (`#reunions`, `#fichiers`, `#brouillons`, `#creation`…) marchent comme avant. Sur une page du menu, « Plus » est allumé et la page a son titre.
+Dans la barre : Accueil, Étapes et Outils. Le menu « Plus » (`BARRE` et `PLUS` dans app.js) contient Réunions, Rendez-vous, Clients, Infos et liens, Fichiers et Mes notes. Les messages s'ouvrent par la bulle du haut, entre le titre et la bulle du compte, avec le nombre de messages non lus. Toutes les adresses (`#reunions`, `#fichiers`, `#brouillons`, `#creation`…) marchent comme avant. Sur une page du menu, « Plus » est allumé et la page a son titre.
 
 Le menu s'ouvre au doigt, à la souris ou au clavier (Entrée, flèches haut et bas, Début, Fin), et se ferme avec Échap, en touchant ailleurs ou en le quittant au clavier. Le bouton a `aria-expanded` et `aria-controls`.
 
 Un point jaune sur « Plus » (et un point sur la ligne du menu) dit que quelqu'un d'autre a changé quelque chose dans une de ces pages depuis votre dernière visite de cette page. Ce qui est « vu » est retenu sur l'appareil (`suivi_vu_<page>` dans le stockage du navigateur), pas dans Firebase.
+
+## Mes notes (`#notes`, dans « Plus »)
+
+Chacun écrit ses propres notes. Elles sont rangées sous `perso/<adresse>/notes/<id>` (`texte`, `le`, `modifLe`). Les règles ne laissent que la personne elle-même les lire et les écrire : les autres membres ne les voient pas dans l'appli. Le propriétaire du projet Firebase peut techniquement tout voir depuis la console Firebase. Les notes ne vont pas dans la copie de secours. Tant que la nouvelle règle n'est pas publiée, la page le dit.
 
 ## Clients (onglet Clients)
 

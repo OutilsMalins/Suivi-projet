@@ -56,6 +56,15 @@ service cloud.firestore {
       allow delete: if equipe() && resource.data.de == monMail();
     }
 
+    // Mes notes : rangées sous l'adresse de la personne. Elle seule les lit et les écrit.
+    function note() {
+      return request.resource.data.texte is string && request.resource.data.texte.size() <= 20000;
+    }
+    match /perso/{mail}/notes/{id} {
+      allow read, delete: if equipe() && monMail() == mail;
+      allow create, update: if equipe() && monMail() == mail && note();
+    }
+
     // Tout le reste est interdit (c'est le réglage par défaut de Firestore).
   }
 }

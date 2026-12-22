@@ -37,6 +37,7 @@
     else if (['demarches', 'rendezvous', 'questions', 'bibliotheque', 'brouillons', 'clients', 'reglages', 'fichiers'].includes(c)) ok = equipe;
     else if (c === 'discussion') ok = equipe && (lire || ecrire());
     else if (c === 'prives' && sous === 'messages') ok = equipe && (action === 'delete' ? ecrire() : id.split(',').includes(m) && (lire || ecrire()));
+    else if (c === 'perso' && sous === 'notes') ok = equipe && id === m && (lire || action === 'delete' || (!!nouveau && typeof nouveau.texte === 'string' && nouveau.texte.length <= 20000));
     if (window.FAUX && FAUX.refuse && FAUX.refuse.includes(c)) ok = false;
     if (!ok) throw erreur('permission-denied');
   }

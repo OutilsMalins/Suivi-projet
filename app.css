@@ -22,6 +22,11 @@ button { cursor: pointer; }
 header { position: sticky; top: 0; z-index: 5; background: var(--sol); color: #fff; padding-top: env(safe-area-inset-top); }
 .tete { display: flex; align-items: center; justify-content: space-between; max-width: 1000px; margin: auto; padding: 10px 16px 4px; }
 .tete h1 { font-size: 18px; font-weight: 750; }
+.tete-bulles { display: flex; align-items: center; gap: 6px; }
+#bulleMsg { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sol-clair); color: #fff; }
+#bulleMsg:hover { background: #24806f; }
+#bulleMsg[aria-current] { box-shadow: 0 0 0 3px var(--balise); }
+#bulleMsg .nombre { position: absolute; top: -3px; right: -5px; margin: 0; border: 2px solid var(--sol); }
 #compte { width: 44px; height: 44px; margin-right: -4px; border: 5px solid var(--sol); border-radius: 50%; background: var(--balise); color: var(--encre); font-weight: 750; padding: 0; }
 /* 4 onglets et « Plus » : tout tient sur la largeur d'un téléphone, sans défiler sur le côté. */
 nav { position: relative; display: flex; max-width: 1000px; margin: auto; padding: 0 4px; }
@@ -480,7 +485,7 @@ dialog.large .fiche-corps { flex: 1; background: #e9eeeb; align-content: start; 
 @media (min-width: 700px) { .c-statuts { grid-template-columns: 1fr 1fr; } }
 
 /* Messages */
-nav .nombre { display: inline-block; min-width: 20px; margin-left: 3px; padding: 0 6px; border-radius: 10px; background: var(--balise); color: var(--encre); font-size: 13px; font-weight: 750; text-align: center; line-height: 20px; }
+.tete .nombre, nav .nombre { display: inline-block; min-width: 20px; margin-left: 3px; padding: 0 6px; border-radius: 10px; background: var(--balise); color: var(--encre); font-size: 13px; font-weight: 750; text-align: center; line-height: 20px; }
 .discret { color: var(--encre-2); font-weight: 500; }
 .retour { margin-bottom: 8px; }
 .fil { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
@@ -514,3 +519,11 @@ a.bouton-clair { display: inline-flex; align-items: center; text-decoration: non
 .chacun > summary::-webkit-details-marker { display: none; }
 .chacun > summary::before { content: '▸'; }
 .chacun[open] > summary::before { content: '▾'; }
+
+/* Mes notes */
+.ecrire-note { display: grid; gap: 8px; justify-items: start; margin: 12px 0 20px; }
+.ecrire-note textarea { width: 100%; }
+.notes { margin: 0; padding: 0; list-style: none; }
+.notes li { padding: 12px 0; border-top: 1px solid var(--trait); }
+.notes textarea { width: 100%; }
+.notes .infos { display: flex; justify-content: space-between; align-items: center; gap: 12px; }

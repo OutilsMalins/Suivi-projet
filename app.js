@@ -69,12 +69,13 @@ const ONGLETS = {
   }
 };
 // Démarches et Questions n'ont plus d'onglet : elles sont rangées dans l'onglet Étapes (« creation »), qui mène aussi à leurs listes complètes.
-const ORDRE = ['accueil', 'creation', 'messages', 'reunions', 'rendezvous', 'clients', 'bibliotheque', 'brouillons', 'fichiers'];
+const ORDRE = ['accueil', 'creation', 'messages', 'reunions', 'rendezvous', 'clients', 'bibliotheque', 'brouillons', 'fichiers', 'notes'];
 const DANS_ETAPES = ['demarches', 'questions'];
-// Dans la barre : 4 onglets. Les autres sont dans le menu « Plus ». Toutes les adresses (#reunions, #fichiers…) marchent comme avant.
-const BARRE = ['accueil', 'creation', 'brouillons', 'messages'];
-const PLUS = ['reunions', 'rendezvous', 'clients', 'bibliotheque', 'fichiers'];
-const NOMS = { accueil: 'Accueil', creation: 'Étapes', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', equipe: 'Équipe et compte' };
+// Dans la barre : 3 onglets et le menu « Plus ». Les messages s'ouvrent par la bulle du haut, à côté de celle du compte.
+// Toutes les adresses (#messages, #reunions, #fichiers…) marchent comme avant.
+const BARRE = ['accueil', 'creation', 'brouillons'];
+const PLUS = ['reunions', 'rendezvous', 'clients', 'bibliotheque', 'fichiers', 'notes'];
+const NOMS = { accueil: 'Accueil', creation: 'Étapes', messages: 'Messages', reunions: 'Réunions', fichiers: 'Fichiers', notes: 'Mes notes', equipe: 'Équipe et compte' };
 const TYPES = ['Site utile', 'Chiffre clé', 'Règle', 'Contact', 'Outil validé'];
 const COLLS = Object.keys(ONGLETS).concat(['fichiers', 'membres', 'reglages']);
 
@@ -292,7 +293,7 @@ function cadre() {
   racine.innerHTML = `
     ${B.apercu ? '<p class="apercu">Aperçu : vous pouvez tout essayer, mais rien n’est enregistré.</p>' : ''}
     <header>
-      <div class="tete"><h1>Suivi du projet</h1><button id="compte" aria-label="Équipe et compte"></button></div>
+      <div class="tete"><h1>Suivi du projet</h1><span class="tete-bulles"><a id="bulleMsg" href="#messages" aria-label="Messages"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.2 3.6c-.5.4-1.3.1-1.3-.6V16A2.5 2.5 0 0 1 4 13.5z" fill="currentColor"/></svg></a><button id="compte" aria-label="Équipe et compte"></button></span></div>
       <nav aria-label="Onglets">${BARRE.map(o => `<a href="#${o}" data-o="${o}">${nomOnglet(o)}</a>`).join('')}
         <div class="plus"><button type="button" id="plus" aria-expanded="false" aria-controls="menuPlus">Plus<span class="point" hidden><span class="cache"> (du nouveau)</span></span><span class="fleche" aria-hidden="true">▾</span></button>
           <ul id="menuPlus" hidden>${PLUS.map(o => `<li><a href="#${o}" data-o="${o}">${nomOnglet(o)}<span class="point" hidden><span class="cache"> (du nouveau)</span></span></a></li>`).join('')}</ul></div></nav>
@@ -348,6 +349,7 @@ function page() {
     const ici = a.dataset.o === (DANS_ETAPES.includes(o) ? 'creation' : horsOnglet(o) && o !== 'equipe' ? 'brouillons' : o);
     if (ici) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  const bm = $('#bulleMsg'); if (bm) { if (o === 'messages') bm.setAttribute('aria-current', 'page'); else bm.removeAttribute('aria-current'); }
   // Sur une page du menu : « Plus » est l'onglet allumé, et dit quelle page est ouverte (pour les lecteurs d'écran).
   const pl = $('#plus'), dansPlus = PLUS.includes(o);
   if (pl) { pl.classList.toggle('actif', dansPlus); if (dansPlus) pl.setAttribute('aria-label', `Plus, page ouverte : ${nomOnglet(o)}`); else pl.removeAttribute('aria-label'); $('#menuPlus').hidden = true; pl.setAttribute('aria-expanded', 'false'); }
@@ -357,6 +359,7 @@ function page() {
   if (o === 'accueil') pageAccueil();
   else if (o === 'messages') { etat.conv = etat.convVoulue || null; etat.convVoulue = null; pageMessages(); }
   else if (o === 'fichiers') pageFichiers();
+  else if (o === 'notes') pageNotes();
   else if (o === 'equipe') pageEquipe();
   else if (o === 'reunions') pageReunions();
   else if (o === 'creation') pageCreation();
@@ -735,6 +738,56 @@ function pageCreation() {
   if (vise) { const d = $('#etape-' + vise); if (d) d.scrollIntoView({ block: 'start' }); }
 }
 
+/* ---------- Mes notes ---------- */
+// Chacun a ses notes, rangées sous perso/<son adresse>/notes. Les règles Firebase ne laissent que la personne les lire et les écrire.
+// Elles ne vont pas dans la copie de secours, qui se partage.
+const cheminNotes = () => 'perso/' + etat.qui.mail.toLowerCase() + '/notes';
+function ecouterNotes() {
+  if (etat.notes) return;
+  etat.notes = { l: [], charge: false, refus: false };
+  const n = etat.notes, redessine = () => { if (etat.onglet === 'notes' && etat.notes === n) listeNotes(); };
+  etat.arrets.push(B.ecoute(cheminNotes(), l => { n.l = l; n.charge = true; redessine(); },
+    e => { n.charge = true; if (e.code === 'permission-denied') n.refus = true; else dire(messageErreur(e)); redessine(); }));
+  etat.arrets.push(() => { if (etat.notes === n) etat.notes = null; });
+}
+function pageNotes() {
+  ecouterNotes();
+  $('#page').innerHTML = `<div class="titre"><h2>Mes notes</h2></div>
+    <p class="aide">Vos notes à vous. Les autres membres ne peuvent pas les lire. Vous les retrouvez sur tous vos appareils. Elles ne sont pas dans la copie de secours.</p>
+    <form id="fNote" class="ecrire-note"><label class="cache" for="nouvelleNote">Nouvelle note</label><textarea id="nouvelleNote" rows="3" maxlength="20000" placeholder="Écrire une note"></textarea><button class="plein">Ajouter la note</button></form>
+    <div id="listeNotes"></div>`;
+  $('#fNote').onsubmit = ev => {
+    ev.preventDefault(); const t = $('#nouvelleNote'), v = t.value.trim(); if (!v) return t.focus();
+    const now = Date.now(); enregistre(B.ecris(cheminNotes(), B.nouvelId(cheminNotes()), { texte: v, le: now, modifLe: now }), 'Note ajoutée.'); t.value = '';
+  };
+  listeNotes();
+}
+function listeNotes() {
+  const z = $('#listeNotes'), n = etat.notes; if (!z || !n) return;
+  if (n.refus) { z.innerHTML = '<p class="bloc-appel">Les notes ne marchent pas encore : le créateur de l’appli doit publier les nouvelles règles Firebase.</p>'; return; }
+  if (!n.charge) { z.innerHTML = '<p class="attente">Chargement…</p>'; return; }
+  // Une note en cours d'écriture n'est pas redessinée sous les doigts.
+  const ici = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.note;
+  if (ici && n.l.some(x => x.id === ici)) return;
+  const l = n.l.slice().sort((a, b) => (b.modifLe || b.le || 0) - (a.modifLe || a.le || 0));
+  z.innerHTML = l.length ? `<ul class="notes">${l.map(x => `<li><label class="cache" for="note-${ech(x.id)}">Note du ${quand(x.le)}</label>
+      <textarea id="note-${ech(x.id)}" data-note="${ech(x.id)}" rows="${Math.min(12, Math.max(2, String(x.texte || '').split('\n').length + 1))}" maxlength="20000">${ech(x.texte || '')}</textarea>
+      <span class="infos"><span class="petit">${x.modifLe && x.modifLe - x.le > 60000 ? 'Modifiée le ' + quand(x.modifLe) : 'Le ' + quand(x.le)}</span><button class="lien petit danger" data-ote-note="${ech(x.id)}">Supprimer</button></span></li>`).join('')}</ul>`
+    : '<p class="vide">Pas encore de note.</p>';
+  const sauve = t => { const x = n.l.find(y => y.id === t.dataset.note), v = t.value.trim();
+    if (x && v && v !== String(x.texte || '').trim()) enregistre(B.modifie(cheminNotes(), x.id, { texte: v, modifLe: Date.now() })); };
+  z.querySelectorAll('[data-note]').forEach(t => { let m;
+    t.oninput = () => { clearTimeout(m); m = setTimeout(() => sauve(t), 1500); };
+    t.onchange = () => { clearTimeout(m); sauve(t); };
+    t.onblur = () => setTimeout(() => { if (!(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.note)) listeNotes(); }, 0); });
+  z.querySelectorAll('[data-ote-note]').forEach(b => { b.onclick = () => {
+    const x = n.l.find(y => y.id === b.dataset.oteNote); if (!x) return;
+    const d = Object.assign({}, x); delete d.id;
+    enregistre(B.supprime(cheminNotes(), x.id));
+    if (navigator.onLine) dire('Note supprimée.', 'Annuler', () => enregistre(B.ecris(cheminNotes(), x.id, d), 'Note remise.'));
+  }; });
+}
+
 /* ---------- Accueil ---------- */
 function pageAccueil() {
   const p = $('#page'), dem = D('demarches'), j = aujourdhui();
@@ -964,10 +1017,12 @@ function arriveMessages(conv) {
   nouveautes();
 }
 function badgeMessages() {
-  const a = $('nav a[data-o="messages"]');
+  const a = $('#bulleMsg');
   if (!a || !etat.ecoutesMsg) return;
   const n = etat.msgRefus || !etat.charge.reglages ? 0 : conversations().reduce((t, c) => t + nonLus(c), 0);
-  a.innerHTML = 'Messages' + (n ? ` <span class="nombre" aria-label="${pluriel(n, 'non lu', 'non lus')}">${n}</span>` : '');
+  const v = a.querySelector('.nombre'); if (v) v.remove();
+  a.setAttribute('aria-label', n ? `Messages, ${pluriel(n, 'non lu', 'non lus')}` : 'Messages');
+  if (n) a.insertAdjacentHTML('beforeend', `<span class="nombre" aria-hidden="true">${n > 99 ? '99+' : n}</span>`);
 }
 // Appli ouverte : un message arrive d'une autre personne, une bulle le dit (sauf si la conversation est déjà sous vos yeux).
 function signalerMessages(conv) {
