@@ -30,8 +30,6 @@ with sync_playwright() as p:
     g.on('pageerror', lambda e: erreurs.append(str(e))); g.on('dialog', lambda d: d.accept('Note de test') if d.type == 'prompt' else d.accept())
     g.route('**/config.js*', js(CONF)); g.route('**/lib/firebase-app-compat.js', js((D / 'tests/faux-firebase.js').read_text()))
     g.route('**/lib/firebase-auth-compat.js', js('')); g.route('**/lib/firebase-firestore-compat.js', js(''))
-    # La fenêtre « Rien de nouveau » s'affiche à chaque ouverture : on la ferme quand elle gêne un clic.
-    g.add_init_script("new MutationObserver(() => { const f = document.querySelector('#fiche[open] #fNouveautes.rien'); if (f && !localStorage.garderRien) f.querySelector('.plein').click(); }).observe(document, { childList: true, subtree: true, attributes: true })")
     att = lambda t, s='body': g.wait_for_function('([t,s])=>{const e=document.querySelector(s);return e&&e.innerText.includes(t)}', arg=[t, s], timeout=5000)
     aller = lambda o: (g.evaluate(f"location.hash='{o}'"), g.wait_for_timeout(80))
     docs = lambda col: {k: json.loads(v) for k, v in g.evaluate('FAUX.docs()').items() if k.startswith(col + '/') and k.count('/') == 1}
@@ -267,7 +265,7 @@ with sync_playwright() as p:
 
     # BMC : 9 blocs, les mêmes idées que le SONCASE
     aller('brouillons'); att('Votre projet en 9 blocs'); t = g.inner_text('#cartesOutils')
-    ok('Outils : une phrase sous chaque outil, l’état reste', all(x in t for x in ('Résumer tout votre projet sur une seule page', 'Trouver les arguments qui donnent envie d’acheter', 'l’appli calcule si votre activité gagne de l’argent', 'Lister ce qu’il faut pour démarrer', 'Comparer les formes d’entreprise pour choisir la vôtre.', 'Créer un tableau que toute l’équipe peut remplir.', 'Votre projet en 9 blocs')))
+    ok('Outils : une phrase sous chaque outil, l’état reste', all(x in t for x in ('Résumer tout votre projet sur une seule page', 'Trouver les arguments qui donnent envie d’acheter', 'l’appli calcule si votre activité gagne de l’argent', 'Lister ce qu’il faut pour démarrer', 'Comparer les formes d’entreprise pour choisir la vôtre.', 'Créer un tableau que toute l’équipe peut remplir.', 'Votre projet en 9 blocs')) and not any(x in t for x in ('Ventes et dépenses : l’appli calcule le reste', 'Besoins de départ et d’où vient l’argent', 'Choisissez les cases')))
     aller('planfi'); g.wait_for_selector('.phrase-outil'); ok('la phrase est aussi en haut de l’outil', g.inner_text('.phrase-outil') == 'Lister ce qu’il faut pour démarrer et d’où viendra l’argent.'); aller('brouillons'); att('Votre projet en 9 blocs'); g.click('.carte-bmc'); g.wait_for_selector('.cases-bmc'); ok('BMC : 9 blocs numérotés, onglet Outils allumé', [x[:2] for x in g.locator('.case-idees h3').all_inner_texts()] == [f'{i}.' for i in range(1, 10)] and g.inner_text('nav a[aria-current]') == 'Outils')
     g.fill('[data-ajoute=b1] textarea', '- PME de bureaux\n\n- <i>Ateliers</i>'); g.click('[data-ajoute=b1] button'); att('Ateliers', '[data-bloc=b1]'); ok('plusieurs lignes collées : une idée par ligne', g.locator('[data-bloc=b1] .idee').all_inner_texts() == ['PME de bureaux', '<i>Ateliers</i>'])
     pdf = lambda: (lambda o: (o[:5] == b'%PDF-', o.count(b'/Type /Page\n') or o.count(b'/Type /Page '), b'[0 0 841' in o))(open(dl.value.path(), 'rb').read())
@@ -463,8 +461,9 @@ with sync_playwright() as p:
     nomDm = docs('demarches')[dm]['nom']; att('Basile a modifié une démarche à votre nom : ' + nomDm, '#avis'); g.click('#avis button'); g.wait_for_selector('#fFiche')
     ok('appli ouverte : message quand une démarche passe à son nom', g.input_value('[name=nom]') == nomDm); g.click('#fermer')
     g.evaluate("()=>{const e=JSON.parse(localStorage.faux),n=Date.now();e.docs['reglages/idee-avis']=JSON.stringify({genre:'idee',tableau:'bmc',bloc:'b1',nom:'Idée d’Alix',ordre:n-1e6,auteur:'Alix',majPar:'Alix',majLe:n-1e6,v_basile_test_fr:'non',vt_basile_test_fr:n});e.docs['reglages/idee-avis2']=JSON.stringify({genre:'idee',tableau:'soncase',bloc:'s',nom:'Idée de Carole',ordre:n-1e6,auteur:'Carole',majPar:'Carole',majLe:n-1e6,v_basile_test_fr:'oui',vt_basile_test_fr:n});localStorage.faux=JSON.stringify(e)}"); g.reload(); g.wait_for_selector('#fNouveautes'); pn = g.inner_text('#fNouveautes'); ok('avis dans les nouveautés : qui, d’accord ou pas, « votre idée » si c’est la sienne', 'Basile n’est pas d’accord avec votre idée dans Business Model Canvas' in g.inner_text('#fNouveautes .nouveautes-moi') and 'Basile est d’accord avec une idée dans' in pn and 'Idée de Carole' in pn); ok('à la réouverture, elle est dans « Pour vous »', nomDm in g.inner_text('#fNouveautes .nouveautes-moi')); g.click('#fNouveautes .plein')
-    g.evaluate("localStorage.garderRien='1'"); g.reload(); g.wait_for_selector('#fNouveautes.rien'); ok('rien de nouveau : la fenêtre le dit', 'Rien de nouveau : personne n’a rien fait depuis votre dernière visite' in g.inner_text('#fNouveautes')); g.click('#fNouveautes .plein')
+    g.reload(); g.wait_for_selector('#prochaine'); g.wait_for_timeout(1500); ok('rien de nouveau : pas de fenêtre « Les nouveautés »', not g.query_selector('#fiche[open] #fNouveautes'))
     # Données de l'appareil d'abord, du serveur ensuite : la fenêtre attend celles du serveur
+    dq0 = list(docs('questions'))[1]; g.evaluate("k=>{const e=JSON.parse(localStorage.faux);const d=JSON.parse(e.docs[k]);d.majPar='Basile';d.majLe=Date.now();e.docs[k]=JSON.stringify(d);localStorage.faux=JSON.stringify(e)}", dq0)
     g.evaluate("localStorage.fauxLent='1'"); g.reload(); g.wait_for_timeout(900); avant_serveur = g.query_selector('#fNouveautes') is None
     g.wait_for_selector('#fNouveautes', timeout=4000); ok('la fenêtre attend les données du serveur', avant_serveur); g.click('#fNouveautes .plein'); g.evaluate("localStorage.removeItem('fauxLent')")
     # Retour dans l'appli après plus de 5 minutes (restée ouverte en arrière-plan) : nouvelle fenêtre avec ce qui a changé entre-temps
@@ -472,7 +471,7 @@ with sync_playwright() as p:
     dq = next(k for k in docs('questions')); g.evaluate("k=>{const e=JSON.parse(localStorage.faux);const d=JSON.parse(e.docs[k]);d.majPar='Basile';d.majLe=Date.now()+500;e.docs[k]=JSON.stringify(d);localStorage.faux=JSON.stringify(e);FAUX.relance()}", dq)
     g.evaluate("()=>{const r=Date.now;window.vraiNow=r;Date.now=()=>r()+6*60000;Object.defineProperty(document,'hidden',{get:()=>false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))}")
     g.wait_for_selector('#fNouveautes', timeout=6000); pn = g.inner_text('#fNouveautes'); g.evaluate("Date.now=window.vraiNow")
-    ok('retour dans l’appli après 5 minutes : la fenêtre dit ce que Basile a fait entre-temps', 'Basile a modifié une question' in pn and docs('questions')[dq]['nom'] in pn); g.click('#fNouveautes .plein'); g.evaluate("localStorage.removeItem('garderRien')")
+    ok('retour dans l’appli après 5 minutes : la fenêtre dit ce que Basile a fait entre-temps', 'Basile a modifié une question' in pn and docs('questions')[dq]['nom'] in pn); g.click('#fNouveautes .plein')
     aller('equipe')
     with g.expect_download() as dl: g.click('#copie')
     j = json.load(open(dl.value.path())); ok('copie de secours complète', len(j['onglets']['demarches']) == 37 and len(j['onglets']['questions']) == 24)

@@ -945,19 +945,20 @@ function nouveautes() {
   enregistreSansBruit(B.fusionne('reglages', 'vus', { genre: 'vus', [cleVu()]: etat.vuLe }));
   const l = changements(avant);
   l.forEach(c => { etat.signales.add(c.o + (c.id || '') + c.le); });
-  const convs = conversations().filter(c => nonLus(c)), rien = !l.length && !convs.length;
+  const convs = conversations().filter(c => nonLus(c));
+  // La fenêtre ne s'ouvre que s'il y a vraiment du nouveau : un changement fait par quelqu'un d'autre, ou un message non lu.
+  if (!l.length && !convs.length) return;
   const depuis = Math.abs(avant - (Date.now() - 7 * 864e5)) < 6e4 ? 'une semaine' : `votre dernière visite, le ${ech(quand(avant))}`;
   // Une fiche est déjà ouverte (par exemple en revenant dans l'appli) : on ne la ferme pas, un message suffit.
-  if (fiche.open) { if (!rien) dire('Du nouveau depuis votre dernière visite : voir « Ce qui a changé » sur l’accueil.'); return; }
+  if (fiche.open) { dire('Du nouveau depuis votre dernière visite : voir « Ce qui a changé » sur l’accueil.'); return; }
   const pourMoi = l.filter(c => c.pourMoi), autres = l.filter(c => !c.pourMoi), max = 10;
   const liste = x => `<ul class="lignes">${x.slice(0, max).map(c => ligneChangement(c, false, true)).join('')}</ul>${x.length > max ? `<p class="petit">Et ${pluriel(x.length - max, 'autre changement', 'autres changements')} : voir l’accueil.</p>` : ''}`;
   fiche.innerHTML = `<form method="dialog" id="fNouveautes"><div class="fiche-tete"><h2>Les nouveautés</h2><button type="button" class="lien" id="fermer">Fermer</button></div>
-    <div class="fiche-corps">${rien ? `<p class="rien-de-neuf">Rien de nouveau : personne n’a rien fait depuis ${depuis}.</p>` : `<p class="petit">Ce que les autres ont fait depuis ${depuis}.</p>`}
+    <div class="fiche-corps"><p class="petit">Ce que les autres ont fait depuis ${depuis}.</p>
     ${convs.length ? `<section class="nouveautes-moi"><h3>Messages</h3><ul class="lignes">${convs.map(ligneConv).join('')}</ul></section>` : ''}
     ${pourMoi.length ? `<section class="nouveautes-moi"><h3>Pour vous</h3>${liste(pourMoi)}</section>` : ''}
     ${autres.length ? `<section><h3>${pourMoi.length ? 'Le reste' : 'Dans l’équipe'}</h3>${liste(autres)}</section>` : ''}</div>
-    <div class="fiche-pied"><span></span><button class="plein">${rien ? 'D’accord' : 'J’ai vu'}</button></div></form>`;
-  fiche.querySelector('form').classList.toggle('rien', rien);
+    <div class="fiche-pied"><span></span><button class="plein">J’ai vu</button></div></form>`;
   $('#fermer').onclick = () => fiche.close(); fiche.oncancel = null;
   fiche.querySelectorAll('[data-va]').forEach(b => { b.onclick = () => { fiche.close(); allerVers(b); }; });
   fiche.querySelectorAll('[data-conv]').forEach(b => { b.onclick = () => { fiche.close(); ouvrirConv(b.dataset.conv); }; });
@@ -1752,18 +1753,18 @@ function cartesOutils() {
   const z = $('#cartesOutils'); if (!z) return;
   const pret = etat.charge.reglages, n = blocsRemplis(), nbIdees = id => { const x = idees(id).length; return x ? pluriel(x, 'idée', 'idées') : 'Aucune idée pour le moment'; };
   const site = SITE.filter(x => objet('site')[x[0]]).length, otes = objet('outils');
-  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b>${PHRASES[o] ? `<span class="carte-phrase">${ech(PHRASES[o])}</span>` : ''}<span>${pret ? ech(texte) : 'Chargement…'}</span>${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
+  const carte = (o, nom, texte) => `<div class="carte-outil"><a href="#${ech(o)}"${o === 'bmc' ? ' class="carte-bmc"' : ''}><b>${ech(nom)}</b>${PHRASES[o] ? `<span class="carte-phrase">${ech(PHRASES[o])}</span>` : ''}${!pret ? '<span>Chargement…</span>' : texte ? `<span>${ech(texte)}</span>` : ''}${pret && nomCrea(creaOutil(o)) ? `<span class="carte-etapes">${ech(nomCrea(creaOutil(o)))}</span>` : ''}</a>
     <span class="carte-boutons"><button type="button" data-etapes="${ech(o)}" aria-label="Changer l’étape : ${ech(nom)}">Changer d’étape</button></span></div>`;
   const textes = { bmc: n === 9 ? 'Les 9 blocs sont remplis' : n ? `${pluriel(n, 'bloc rempli', 'blocs remplis')} sur 9` : 'Votre projet en 9 blocs, à préparer pour la CCI', soncase: nbIdees('soncase'),
     site: site ? `${pluriel(site, 'partie écrite', 'parties écrites')} sur ${SITE.length}` : 'Un aperçu à remplir à plusieurs',
     creneaux: objet('creneaux').duree ? `${pluriel(reglesCreneaux().nombre, 'créneau', 'créneaux')} de ${reglesCreneaux().duree} min` : 'Voir à quoi ressemble une matinée',
-    prevision: (c => c.vide ? 'Ventes et dépenses : l’appli calcule le reste' : `Année 1 : ${eur(c.ans[0].ca)} de ventes, ${c.ans[0].resultat >= 0 ? 'bénéfice' : 'perte'} de ${eur(Math.abs(c.ans[0].resultat))}`)(calculPrevision()),
-    planfi: (() => { const r = lignesOutil('planfi', 'ressource').reduce((s, x) => s + nombre(x.montant), 0); if (!r) return 'Besoins de départ et d’où vient l’argent';
+    prevision: (c => c.vide ? '' : `Année 1 : ${eur(c.ans[0].ca)} de ventes, ${c.ans[0].resultat >= 0 ? 'bénéfice' : 'perte'} de ${eur(Math.abs(c.ans[0].resultat))}`)(calculPrevision()),
+    planfi: (() => { const r = lignesOutil('planfi', 'ressource').reduce((s, x) => s + nombre(x.montant), 0); if (!r) return '';
       const b = lignesOutil('prevision', 'invest').concat(lignesOutil('planfi', 'besoin')).reduce((s, x) => s + nombre(x.montant), 0) + besoinTreso(); return Math.abs(r - b) < 1 ? 'Équilibré' : r < b ? `Il manque ${eur(b - r)}` : `Équilibré, avec ${eur(r - b)} de marge`; })(),
     statuts: (({ s, remplis }) => !remplis ? 'SAS ou SARL : une grille à remplir' : s[0].points === s[1].points ? 'Égalité pour l’instant' : `Penche pour la ${s[0].points > s[1].points ? s[0].n : s[1].n}`)(scoresStatuts()) };
   const enleves = Object.keys(FOURNIS).filter(o => otes['x_' + o]);
   z.innerHTML = Object.keys(FOURNIS).filter(o => !enleves.includes(o)).map(o => carte(o, FOURNIS[o], textes[o])).join('') + tableauxPerso().map(t => carte(t.id, t.nom, nbIdees(t.id))).join('')
-    + `<button type="button" class="carte-plus" id="nouveauTableau"><b>Tableau d’idées</b><span class="carte-phrase">${PHRASES.tableau}</span><span>Choisissez les cases, puis remplissez-le ensemble</span></button>`
+    + `<button type="button" class="carte-plus" id="nouveauTableau"><b>Tableau d’idées</b><span class="carte-phrase">${PHRASES.tableau}</span></button>`
     + (enleves.length ? `<p class="petit remettre">Supprimés : ${enleves.map(o => `${ech(FOURNIS[o])} <button type="button" class="lien" data-remet="${o}">Remettre</button>`).join(', ')}</p>` : '');
   $('#nouveauTableau').onclick = () => ouvrirTableau(null);
   z.querySelectorAll('[data-etapes]').forEach(b => { b.onclick = () => rangerOutil(b.dataset.etapes); });
